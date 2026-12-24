@@ -821,6 +821,7 @@ export default function Grid45App() {
   const [tileset, setTileset] = useState<Grid45Tileset | null>(null)
   const [paletteIcons, setPaletteIcons] = useState<PaletteIconMap>({})
   const [activeTab, setActiveTab] = useState<'play' | 'editor'>('play')
+  const [drawerOpen, setDrawerOpen] = useState(false)
   const [showDagValidator, setShowDagValidator] = useState(false)
   const [worldSize, setWorldSize] = useState<WorldSize>(defaultWorldSize)
   const [antCount, setAntCount] = useState<number>(defaultAntCount)
@@ -855,7 +856,7 @@ export default function Grid45App() {
   const showDevToggle = import.meta.env.DEV
   const showPlayEndOverlay = activeTab === 'play' && (playSnapshot.levelComplete || playSnapshot.playerDead)
   const showPlaytestEndOverlay = activeTab === 'editor' && !!playtestSnapshot && (playtestSnapshot.levelComplete || playtestSnapshot.playerDead)
-  const overlayOpen = helpOpen || editorLevelOpen || editorHintOpen || editorBlankOpen
+  const overlayOpen = drawerOpen || helpOpen || editorLevelOpen || editorHintOpen || editorBlankOpen
   const endTitle = playSnapshot.levelComplete ? 'You Win!' : 'You Died!'
   const playtestEndTitle = playtestSnapshot?.levelComplete ? 'You Win!' : 'You Lose!'
   const editorPreviewState = useMemo(() => createInitialGameState(editorWorld), [editorWorld])
@@ -1435,7 +1436,9 @@ export default function Grid45App() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       event.preventDefault()
-      if (editorHintOpen) {
+      if (drawerOpen && !helpOpen && !editorHintOpen && !editorLevelOpen && !editorBlankOpen) {
+        setDrawerOpen(false)
+      } else if (editorHintOpen) {
         setEditorHintOpen(false)
       } else if (editorBlankOpen) {
         setEditorBlankOpen(false)
@@ -1450,7 +1453,7 @@ export default function Grid45App() {
     return () => {
       window.removeEventListener('keydown', onKeyDown)
     }
-  }, [overlayOpen, editorBlankOpen, editorHintOpen, editorLevelOpen, playSession, playtestSession])
+  }, [overlayOpen, drawerOpen, helpOpen, editorBlankOpen, editorHintOpen, editorLevelOpen, playSession, playtestSession])
 
   useEffect(() => {
     if (activeTab !== 'editor' || playtestSnapshot || editorMenuOpen === null) return
@@ -1785,6 +1788,7 @@ export default function Grid45App() {
   }, [activeTab, playtestSession, editorIntent, editorRotateIntent, editorWorld])
 
   const generateNewMap = () => {
+    setDrawerOpen(false)
     playSession.reset(worldSize, antCount, pinkBallCount, teethCount, tankCount, parseSeedInput(seedInput))
     setSeedInput('')
   }
@@ -1802,6 +1806,7 @@ export default function Grid45App() {
   }
 
   const startEditorPlaytest = () => {
+    setDrawerOpen(false)
     if (playtestSession) return
     const normalizedWorld = cloneMazeWorld(editorWorld)
     setEditorWorld(normalizedWorld)
@@ -2158,8 +2163,20 @@ export default function Grid45App() {
     }
   }
 
+  const activeSession = activeTab === 'play' ? playSession : playtestSession
+  useEffect(() => {
+    const clearInput = () => activeSession?.setIntent('stay')
+    const fit = () => { if (window.innerWidth > 980) setDrawerOpen(false) }
+    window.addEventListener('blur', clearInput)
+    window.addEventListener('resize', fit)
+    return () => {
+      window.removeEventListener('blur', clearInput)
+      window.removeEventListener('resize', fit)
+    }
+  }, [activeSession])
+
   return (
-    <div ref={appRef} className="grid45App">
+    <div ref={appRef} className={`grid45App${drawerOpen ? ' drawerOpen' : ''}`}>
       <div ref={navRef} className="grid45Nav">
         <div className="grid45NavBrand">Hyperbolic CC</div>
         <div className="grid45NavActions">
@@ -2167,24 +2184,48 @@ export default function Grid45App() {
             <button
               className={`grid45NavTab${activeTab === 'play' ? ' grid45NavTabActive' : ''}`}
               type="button"
-              onClick={() => setActiveTab('play')}
+              onClick={() => { setDrawerOpen(false); setActiveTab('play') }}
             >
               Home
             </button>
             <button
               className={`grid45NavTab${activeTab === 'editor' ? ' grid45NavTabActive' : ''}`}
               type="button"
-              onClick={() => setActiveTab('editor')}
+              onClick={() => { setDrawerOpen(false); setActiveTab('editor') }}
             >
               Editor
             </button>
           </div>
+          <button type="button" className="grid45NavTab mobileOptions" aria-expanded={drawerOpen}
+            onClick={() => setDrawerOpen(!drawerOpen)}>
+            {activeTab === 'play' || playtestSession ? 'Options' : 'Tools'}
+          </button>
           <button className="grid45NavHelpButton" type="button" onClick={() => setHelpOpen(true)} aria-label="Open help">
             ?
           </button>
         </div>
       </div>
 
+      {activeSession && !overlayOpen && !showPlayEndOverlay && !showPlaytestEndOverlay ? (
+        <div className="touchPad">
+          {(['north', 'west', 'south', 'east'] as const).map((direction, index) => (
+            <button key={direction} type="button" className="grid45Button" aria-label={`Move ${direction}`}
+              onPointerDown={(event) => {
+                event.currentTarget.setPointerCapture(event.pointerId)
+                if (stepModeEnabled) activeSession.step(direction, 2)
+                else activeSession.setIntent(direction)
+              }}
+              onClick={(event) => {
+                if (event.detail === 0) activeSession.step(direction, 2)
+              }}
+              onPointerCancel={() => activeSession.setIntent('stay')}
+              onPointerUp={() => activeSession.setIntent('stay')}
+              onLostPointerCapture={() => activeSession.setIntent('stay')}>
+              {['↑', '←', '↓', '→'][index]}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <canvas
         ref={canvasRef}
         className="grid45Canvas"

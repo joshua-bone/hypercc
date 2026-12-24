@@ -150,6 +150,13 @@ function computeViewportInsetFromRects(rects: Pick<SceneRectSet, 'appRect' | 'na
 
   if (navRect) applyTop(navRect)
 
+  if (appRect.width <= 980) {
+    // The inventory and directional controls stay put while the drawer overlays the board.
+    inset.top += 49
+    inset.bottom = 150
+    return inset
+  }
+
   if (sideRect) {
     if (sideRect.width >= appRect.width * 0.45) {
       applyTop(sideRect)

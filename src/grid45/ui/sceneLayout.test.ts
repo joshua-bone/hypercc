@@ -113,3 +113,12 @@ describe('sceneLayout', () => {
     expect(sceneLayoutEquals(layoutA, layoutC)).toBe(false)
   })
 })
+
+it('fits a phone disk between the inventory and controls even with a tall drawer', () => {
+  const layout = createGrid45SceneLayout({
+    appRect: createRect(0, 0, 390, 844), canvasRect: createRect(0, 0, 390, 844),
+    navRect: createRect(10, 10, 370, 48), sideRect: createRect(16, 132, 374, 728), dagRect: null,
+  }, { safeMargin: 20, hintText: '' })
+  expect(layout.frame!.diskRadius).toBeGreaterThanOrEqual(150)
+  expect(layout.frame!.centerY + layout.frame!.diskRadius).toBeLessThan(680)
+})

@@ -60,11 +60,13 @@ export function attachKeyboardIntent(target: Window, onIntentChange: (intent: Mo
 
   target.addEventListener('keydown', onKeyDown, { passive: false })
   target.addEventListener('keyup', onKeyUp, { passive: false })
+  target.addEventListener('blur', clearIntent)
   target.addEventListener('focusin', onFocusIn)
 
   return () => {
     target.removeEventListener('keydown', onKeyDown)
     target.removeEventListener('keyup', onKeyUp)
+    target.removeEventListener('blur', clearIntent)
     target.removeEventListener('focusin', onFocusIn)
   }
 }
