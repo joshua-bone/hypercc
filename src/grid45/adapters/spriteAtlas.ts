@@ -10,6 +10,7 @@ type TileLocation = {
 
 export type Grid45Tileset = {
   tileSize: number
+  clips?: Record<string, SpriteClip>
   tiles: Record<CellKind, HTMLCanvasElement>
   features: Record<Exclude<CellFeature, 'none'>, HTMLCanvasElement>
   keys: Record<KeyColor, HTMLCanvasElement>
@@ -123,7 +124,7 @@ function applyMask(spriteTile: HTMLCanvasElement, maskTile: HTMLCanvasElement): 
   return canvas
 }
 
-export async function loadGrid45Tileset(src = DEFAULT_TILESET_URL): Promise<Grid45Tileset> {
+async function loadClassicTileset(src = DEFAULT_TILESET_URL): Promise<Grid45Tileset> {
   const image = await loadImage(src)
 
   return {
@@ -211,4 +212,76 @@ export async function loadGrid45Tileset(src = DEFAULT_TILESET_URL): Promise<Grid
     fireballSprite: applyMask(drawTile(image, { col: 8, row: 5 }), drawTile(image, { col: 11, row: 5 })),
     pinkBallSprite: applyMask(drawTile(image, { col: 8, row: 9 }), drawTile(image, { col: 11, row: 9 })),
   }
+}
+
+export type SpriteFrame = { image: HTMLCanvasElement; insetPx: number; pivotX: number; pivotY: number }
+export type SpriteClip = { frames: SpriteFrame[]; frameMs: number; loop: boolean }
+type SheetClip = { id: string; cells: number[]; frameMs: number }
+
+const atlas = { version: 1, size: 64, padding: 2, columns: 4 }
+const pitch = atlas.size + 2 * atlas.padding
+const directions: Direction[] = ['south', 'east', 'north', 'west']
+const row = (id: string, index: number, frameMs: number): SheetClip => ({
+  id, cells: [0, 1, 2, 3].map(col => index * 4 + col), frameMs,
+})
+const still = (id: string, cell: number): SheetClip => ({ id, cells: [cell], frameMs: 1000 })
+export const sheets: Record<string, SheetClip[]> = {
+  robot: directions.map((direction, i) => row('walk-' + direction, i, 25)),
+  items: [
+    'key-red', 'key-blue', 'key-yellow', 'key-green',
+    'door-red', 'door-blue', 'door-yellow', 'door-green',
+    'chip', 'socket', 'exit', 'bomb', 'flippers', 'fire-boots', 'green-button', 'tank-button',
+  ].map(still),
+  tiles: [
+    ...['floor', 'wall', 'dirt', 'gravel'].map(still),
+    row('water', 1, 180), { id: 'fire', cells: [8, 9, 10, 11, 10, 9], frameMs: 100 },
+    still('toggle-floor', 12), still('toggle-wall', 13), still('popup-wall', 14), still('dirt-block', 15),
+  ],
+}
+
+export function validateSheet(clips: SheetClip[], width: number, height: number) {
+  if (width !== pitch * atlas.columns || height !== pitch * 4) throw new Error('Invalid sprite sheet dimensions')
+  const ids = new Set<string>()
+  for (const { id, cells, frameMs } of clips) {
+    if (ids.has(id)) throw new Error('Duplicate clip ' + id)
+    ids.add(id)
+    if (!Number.isFinite(frameMs) || frameMs <= 0 || !cells.length ||
+        cells.some(cell => !Number.isInteger(cell) || cell < 0 || cell >= 16)) throw new Error('Invalid clip ' + id)
+  }
+}
+
+export function frameFor(clip: SpriteClip, elapsedMs: number, reducedMotion: boolean): SpriteFrame {
+  const index = reducedMotion ? 0 : Math.floor(Math.max(0, elapsedMs) / clip.frameMs)
+  return clip.frames[clip.loop ? index % clip.frames.length : Math.min(clip.frames.length - 1, index)]
+}
+
+async function readSheet(name: string, entries: SheetClip[]) {
+  const image = await loadImage(`${import.meta.env.BASE_URL}artwork/tilesets/hyper/${name}.png?v=${atlas.version}`)
+  validateSheet(entries, image.naturalWidth, image.naturalHeight)
+  const frames = Array.from({ length: 16 }, (_, cell): SpriteFrame => {
+    const canvas = createCanvas(atlas.size, atlas.size)
+    const x = cell % atlas.columns * pitch + atlas.padding
+    const y = Math.floor(cell / atlas.columns) * pitch + atlas.padding
+    canvas.getContext('2d')!.drawImage(image, x, y, atlas.size, atlas.size, 0, 0, atlas.size, atlas.size)
+    return { image: canvas, insetPx: 0, pivotX: 0.5, pivotY: 0.5 }
+  })
+  return entries.map(({ id, cells, frameMs }) => [id, {
+    frames: cells.map(cell => frames[cell]), frameMs, loop: true,
+  }] as const)
+}
+
+export async function loadGrid45Tileset(): Promise<Grid45Tileset> {
+  const classic = await loadClassicTileset()
+  if (import.meta.env.DEV && location.search.includes('classic')) return classic
+  const loaded = await Promise.all(Object.entries(sheets).map(([name, entries]) => readSheet(name, entries)))
+  const clips: Record<string, SpriteClip> = Object.fromEntries(loaded.flat())
+  const first = (id: string) => clips[id].frames[0].image
+  for (const key of Object.keys(classic.tiles) as CellKind[]) {
+    if (clips[key]) classic.tiles[key] = first(key)
+  }
+  for (const key of Object.keys(classic.features) as Exclude<CellFeature, 'none'>[]) {
+    if (clips[key]) classic.features[key] = first(key)
+  }
+  for (const direction of directions) classic.playerSprites[direction] = first('walk-' + direction)
+  return { ...classic, tileSize: atlas.size, clips, dirtBlockSprite: first('dirt-block') }
 }

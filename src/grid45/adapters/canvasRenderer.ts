@@ -4,7 +4,7 @@ import { dot, norm, type Vec2 } from '../../hyper/vec2'
 import { toCameraView } from '../domain/camera'
 import { directions, directionVectors } from '../domain/directions'
 import { currentCellKind, doorColorFromFeature, keyColorFromFeature } from '../domain/model'
-import type { Grid45Tileset } from './spriteAtlas'
+import { frameFor, type Grid45Tileset } from './spriteAtlas'
 import type { Direction, GameState, MazeCell, MonsterState } from '../domain/model'
 
 type ScreenPoint = {
@@ -25,6 +25,7 @@ type ProjectedCell = {
 }
 
 export type Grid45RenderOptions = {
+  elapsedMs?: number
   cameraCellId?: number
   cameraCenter?: Vec2
   cameraAngle?: number
@@ -579,7 +580,7 @@ function featureSpriteForCell(
   cell: MazeCell,
   state: Pick<GameState, 'remainingChipCellIds' | 'collectedKeyCellIds' | 'collectedPickupCellIds' | 'openedDoorCellIds' | 'removedBombCellIds' | 'socketCleared'>,
   tileset: Grid45Tileset,
-): CanvasImageSource | null {
+): HTMLCanvasElement | null {
   if (!featureIsVisible(cell, state)) return null
   if (cell.feature === 'none') return null
   return tileset.features[cell.feature]
@@ -621,17 +622,30 @@ function entityCenter(
   return lerpVec2(transition.fromState.world.cells[fromCellId].center, state.world.cells[cellId].center, transition.progress)
 }
 
+export function sampleEdge(points: ScreenPoint[], t: number): ScreenPoint {
+  const at = t * (points.length - 1)
+  const index = Math.floor(at)
+  return lerpVec2(points[index], points[Math.min(index + 1, points.length - 1)], at - index)
+}
+
 function drawCellSprite(
   ctx: CanvasRenderingContext2D,
   shape: ProjectedShape,
-  sprite: CanvasImageSource,
+  sprite: HTMLCanvasElement,
 ): void {
   const { outline, textureCorners } = shape
   const { minX, minY, maxX, maxY } = outlineBounds(outline)
   const maxDimension = Math.max(maxX - minX, maxY - minY)
   const subdivisions = Math.max(2, Math.min(4, Math.ceil(maxDimension / 84)))
-  const sourceSize = 32
+  const sourceSize = sprite.width
   const sourceInset = 1
+
+  // A Coons patch makes each texture boundary follow the same geodesic as its neighbor.
+  const edge = (a: number, b: number, t: number) => {
+    const from = shape.corners.indexOf(textureCorners[a])
+    const to = shape.corners.indexOf(textureCorners[b])
+    return (from + 1) % 4 === to ? sampleEdge(outline[from], t) : sampleEdge(outline[to], 1 - t)
+  }
 
   const bilerp = (u: number, v: number): ScreenPoint => {
     const top = {
@@ -643,10 +657,10 @@ function drawCellSprite(
       y: textureCorners[3].y * (1 - u) + textureCorners[2].y * u,
     }
 
-    return {
-      x: top.x * (1 - v) + bottom.x * v,
-      y: top.y * (1 - v) + bottom.y * v,
-    }
+    const vertical = lerpVec2(edge(0, 1, u), edge(3, 2, u), v)
+    const horizontal = lerpVec2(edge(0, 3, v), edge(1, 2, v), u)
+    const linear = lerpVec2(top, bottom, v)
+    return { x: vertical.x + horizontal.x - linear.x, y: vertical.y + horizontal.y - linear.y }
   }
 
   const drawTriangle = (
@@ -884,12 +898,12 @@ function paintTerrain(
   projection: Projection,
 ) {
   const { diskRadius, centerX, centerY, projectedCells } = projection
-  ctx.fillStyle = '#05080c'
+  ctx.fillStyle = '#061222'
   ctx.fillRect(0, 0, width, height)
 
   const backdrop = ctx.createRadialGradient(centerX, centerY * 0.9, diskRadius * 0.1, centerX, centerY, diskRadius * 1.3)
-  backdrop.addColorStop(0, '#18212c')
-  backdrop.addColorStop(1, '#05080c')
+  backdrop.addColorStop(0, '#183451')
+  backdrop.addColorStop(1, '#070c1d')
   ctx.fillStyle = backdrop
   ctx.fillRect(0, 0, width, height)
 
@@ -997,7 +1011,21 @@ export function renderGrid45Scene(
   for (const projected of projectedCells) {
     if (projected.cell.feature === 'none' || projected.cell.kind === 'void') continue
     const featureSprite = tileset ? featureSpriteForCell(projected.cell, state, tileset) : null
-    if (featureSprite) drawCellSprite(ctx, projected.shape, featureSprite)
+    if (featureSprite) {
+      const feature = projected.cell.feature
+      const { minX, minY, maxX, maxY } = outlineBounds(projected.shape.outline)
+      const span = Math.min(maxX - minX, maxY - minY)
+      if ((doorColorFromFeature(feature) || feature === 'exit') && span >= 16) {
+        drawCellSprite(ctx, projected.shape, featureSprite)
+      } else {
+        const center = projectWorldPoint(projected.cell.center, cameraCenter, cameraAngle, centerX, centerY, diskRadius)
+        const hover = span > 40 && (feature === 'chip' || keyColorFromFeature(feature)) && options?.elapsedMs
+          ? Math.sin(options.elapsedMs / 380 + projected.cell.id) * 2 : 0
+        const size = Math.max(7, Math.min(86, span * 0.61))
+        ctx.imageSmoothingEnabled = false
+        ctx.drawImage(featureSprite, center.x - size / 2, center.y - size / 2 + hover, size, size)
+      }
+    }
     if (!tileset) {
       const featureFill = featureFillForCell(projected.cell, state)
       if (featureFill) fillCell(ctx, projected.shape.outline, featureFill)
@@ -1102,8 +1130,15 @@ export function renderGrid45Scene(
     if (playerShape && tileset) {
       const spriteSize = spriteSizeForShape(playerShape ?? previousPlayerShape, 36, 96, 0.42)
       ctx.imageSmoothingEnabled = false
+      const clip = tileset.clips?.['walk-' + state.playerFacing]
+      const moving = transition && transition.fromState.playerCellId !== state.playerCellId
+      const pose = moving && clip ? frameFor(clip, transition.progress * 100, false).image : playerSpriteForState(state, tileset)
+      ctx.fillStyle = 'rgba(14,23,53,.28)'
+      ctx.beginPath()
+      ctx.ellipse(playerRenderCenter.x, playerRenderCenter.y + spriteSize * 0.47, spriteSize * 0.33, spriteSize * 0.068, 0, 0, 2 * Math.PI)
+      ctx.fill()
       ctx.drawImage(
-        playerSpriteForState(state, tileset),
+        pose,
         playerRenderCenter.x - spriteSize / 2,
         playerRenderCenter.y - spriteSize / 2,
         spriteSize,
@@ -1119,7 +1154,7 @@ export function renderGrid45Scene(
 
   ctx.restore()
 
-  ctx.strokeStyle = 'rgba(211, 215, 222, 0.38)'
+  ctx.strokeStyle = '#6e94af'
   ctx.lineWidth = 2
   ctx.beginPath()
   ctx.arc(centerX, centerY, diskRadius, 0, 2 * Math.PI)

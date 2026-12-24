@@ -16,3 +16,11 @@ it('does not discard the same-sized backing store on a redraw', () => {
   resizeCanvasToDisplaySize(canvas, ctx)
   expect(width).not.toHaveBeenCalled()
 })
+
+it('anchors the texture to the curved edge in either winding', async () => {
+  const { sampleEdge } = await import('./canvasRenderer')
+  const line = [{x:0,y:0},{x:5,y:1},{x:10,y:0}]
+  expect(sampleEdge(line, 0.5)).toEqual({ x: 5, y: 1 })
+  expect(sampleEdge(line, 0.75)).toEqual({ x: 7.5, y: 0.5 })
+  expect(sampleEdge(line, 1)).toEqual(line[2])
+})

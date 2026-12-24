@@ -12,6 +12,7 @@ export type Grid45Session = {
   step(intent: MoveIntent, ticks: number): void
   undo(): void
   restart(): void
+  loadWorld(world: MazeWorld): void
   reset(size?: WorldSize, antCount?: number, pinkBallCount?: number, teethCount?: number, tankCount?: number, seed?: number): void
   start(): void
   stop(): void
@@ -130,6 +131,10 @@ export function createGrid45Session(options: CreateGrid45SessionOptions): Grid45
       pendingIntent = 'stay'
       state = previous
       emit()
+    },
+    loadWorld(world) {
+      currentWorld = structuredClone(world)
+      this.restart()
     },
     restart() {
       haltClock()

@@ -1,3 +1,4 @@
+import lesson from '../../../levels/lesson_1.json?raw'
 import { progressAt, reducedMotion } from './scenePlayback'
 import type { GameEvent } from '../domain/gameEvents'
 import { forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent } from 'react'
@@ -170,8 +171,15 @@ function isMobTool(tool: EditorPaintTool): tool is 'ant' | 'pink-ball' | 'teeth'
   return tool === 'ant' || tool === 'pink-ball' || tool === 'teeth' || tool === 'tank' || tool === 'glider' || tool === 'fireball'
 }
 
+const iconUrls = new WeakMap<HTMLCanvasElement, string>()
+
 function makePaletteIcon(sprite?: HTMLCanvasElement | null): string | undefined {
-  return sprite?.toDataURL()
+  if (!sprite) return
+  const cached = iconUrls.get(sprite)
+  if (cached) return cached
+  const icon = sprite.toDataURL()
+  iconUrls.set(sprite, icon)
+  return icon
 }
 
 function createClearIcon(): string {
@@ -271,6 +279,7 @@ function createSession(): Grid45Session {
     seedPort: {
       nextSeed,
     },
+    initialWorld: loadMazeWorldFromJson(lesson),
     initialWorldSize: defaultWorldSize,
     initialAntCount: defaultAntCount,
     initialPinkBallCount: defaultPinkBallCount,
@@ -1215,6 +1224,9 @@ export default function Grid45App() {
     }
 
     options.transition = transitionRef.current
+    if (activeSession && !overlayOpen && !reducedMotion()) {
+      options.elapsedMs = performance.now()
+    }
     if (activeTab === 'play') return options
 
     if (playtestSnapshot === null) {
@@ -1627,7 +1639,16 @@ export default function Grid45App() {
     return () => {
       drawRef.current = null
     }
-  }, [activeTab, currentSceneState, editorCameraAngle, editorCameraCenter, editorHoverCellId, editorHoverPreview, editorSelectedCellId, playtestSnapshot, sceneLayout, showDagValidator, tileset])
+  }, [activeTab, currentSceneState, editorCameraAngle, editorCameraCenter, editorHoverCellId, editorHoverPreview, editorSelectedCellId, playtestSnapshot, sceneLayout, showDagValidator, tileset, overlayOpen, activeSession])
+
+  useEffect(() => {
+    if (!activeSession || overlayOpen || reducedMotion() || !tileset || stepModeEnabled ||
+        currentSceneState.levelComplete || currentSceneState.playerDead) return
+    const id = window.setInterval(() => {
+      if (!document.hidden && !transitionRef.current && !reducedMotion()) drawRef.current?.()
+    }, 125)
+    return () => window.clearInterval(id)
+  }, [activeSession, overlayOpen, stepModeEnabled, tileset, currentSceneState.levelComplete, currentSceneState.playerDead])
 
   useEffect(() => {
     if (!showPlayEndOverlay) return
@@ -1712,6 +1733,11 @@ export default function Grid45App() {
       window.cancelAnimationFrame(frameId)
     }
   }, [activeTab, playtestSession, editorIntent, editorRotateIntent, editorWorld])
+
+  const openLesson = (source: string) => {
+    setDrawerOpen(false)
+    playSession.loadWorld(loadMazeWorldFromJson(source))
+  }
 
   const generateNewMap = () => {
     setDrawerOpen(false)
@@ -2103,7 +2129,10 @@ export default function Grid45App() {
   return (
     <div ref={appRef} className={`grid45App${drawerOpen ? ' drawerOpen' : ''}`}>
       <div ref={navRef} className="grid45Nav">
-        <div className="grid45NavBrand">Hyperbolic CC</div>
+        <div className="grid45NavBrand">
+          {paletteIcons.start && <img src={paletteIcons.start} alt="" />}
+          Hyper<span>CC</span>
+        </div>
         <div className="grid45NavActions">
           <div className="grid45NavTabs">
             <button
@@ -2204,7 +2233,7 @@ export default function Grid45App() {
           <div className="grid45EndTitle">{endTitle}</div>
           <div className="grid45EndCopy">Press Space or Enter to play again on this same map.</div>
           <div className="grid45EndActions">
-            <button ref={playAgainButtonRef} className="grid45Button grid45ButtonPrimary" type="button" onClick={() => playSession.restart()}>
+            <button ref={playAgainButtonRef} className="grid45Button grid45ButtonPrimary" type="button" onClick={() => { playSession.restart(); setDrawerOpen(false) }}>
               Play Again
             </button>
             <button
@@ -2279,9 +2308,18 @@ export default function Grid45App() {
 
       {activeTab === 'play' ? (
         <div ref={hudRef} className="grid45Hud">
-          <div className="grid45Eyebrow">Hyperbolic CC</div>
+          <div className="levelHeading">
+            <span className="grid45Eyebrow">Hyperbolic maze</span>
+            <strong>{playSnapshot.world.title}</strong>
+          </div>
+          <div className="levelChoices">
+            <button type="button" className="grid45Button" onClick={() => openLesson(lesson)}>Lesson 1</button>
+          </div>
+          <p className="levelGoal">{chipsRemaining ? `Collect ${chipsRemaining} more chip${chipsRemaining === 1 ? '' : 's'}` :
+            playSnapshot.socketCleared ? 'Find the blue exit' : 'Open the socket'}</p>
+          <p className="controlHint">{stepModeEnabled ? 'Arrows move · Space waits · Z undoes' : 'Move with arrows or WASD'}</p>
           <div className="grid45StatList">
-            {homeStatusMetrics.map((metric) => (
+            {homeStatusMetrics.filter(metric => ['Tick', 'Seed'].includes(metric.label)).map((metric) => (
               <div key={metric.label} className="grid45StatItem">
                 <span className="grid45StatLabel">{metric.label}</span>
                 <span className="grid45StatValue">{metric.value}</span>
@@ -2307,9 +2345,13 @@ export default function Grid45App() {
             <span>Step Mode</span>
           </label>
           <div className="grid45Controls">
-            <button className="grid45Button" onClick={() => playSession.restart()}>
+            <button className="grid45Button" onClick={() => { playSession.restart(); setDrawerOpen(false) }}>
               Restart Map
             </button>
+          </div>
+          <details className="mazeOptions">
+            <summary>Maze generator</summary>
+            <div className="grid45Controls">
             <label className="grid45SelectLabel">
               <span>Size</span>
               <select
@@ -2351,6 +2393,7 @@ export default function Grid45App() {
                       -
                     </button>
                     <input
+                      aria-label={control.label}
                       className="grid45Slider"
                       type="range"
                       min={MIN_MONSTER_COUNT}
@@ -2373,7 +2416,19 @@ export default function Grid45App() {
             <button className="grid45Button" onClick={generateNewMap}>
               Generate Maze
             </button>
-          </div>
+            </div>
+          </details>
+          <details className="mazeOptions">
+            <summary>Game statistics</summary>
+            <div className="grid45StatList">
+              {homeStatusMetrics.filter(metric => !['Tick', 'Seed'].includes(metric.label)).map(metric => (
+                <div key={metric.label} className="grid45StatItem">
+                  <span className="grid45StatLabel">{metric.label}</span>
+                  <span className="grid45StatValue">{metric.value}</span>
+                </div>
+              ))}
+            </div>
+          </details>
         </div>
       ) : (
         <div ref={editorPanelRef} className="grid45EditorPanel">

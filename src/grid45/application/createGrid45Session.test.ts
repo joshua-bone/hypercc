@@ -31,3 +31,14 @@ it('publishes exactly one ordered batch per step, never on undo or restart', () 
     { state: { tick: 2 }, events: [] },
   ])
 })
+
+it('restarts a cloned authored level and can return to generation', () => {
+  const session = sessionForLesson()
+  session.loadWorld(initialWorld)
+  expect(session.getSnapshot().world).not.toBe(initialWorld)
+  session.step('west', 2)
+  session.restart()
+  expect(session.getSnapshot().remainingChipCellIds.size).toBe(10)
+  session.reset('tiny', 0, 0, 0, 0, 42)
+  expect(session.getSnapshot().world.title).toBe('Generated Maze')
+})

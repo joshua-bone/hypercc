@@ -1376,3 +1376,66 @@ body {
   .touchPad button:nth-child(2) { grid-column: 1; }
   .touchPad button:active { background: #38baa9; }
 }
+
+.grid45App {
+  --mint: #63f3d0;
+  --line: #314263;
+  --surface: #101c33;
+  color: #eff6ff;
+  font-family: 'Avenir Next', system-ui, sans-serif;
+}
+.grid45Nav, .grid45Hud, .grid45EditorPanel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: inset 0 2px #263753, 0 4px #050a18;
+  border-radius: 12px;
+}
+.grid45NavBrand {
+  font-family: ui-monospace, monospace;
+  font-size: 24px;
+  letter-spacing: -1px;
+  font-weight: 900;
+  color: white;
+}
+.grid45NavBrand span { color: var(--mint); }
+.grid45NavBrand img { width: 37px; vertical-align: middle; margin-right: 10px; image-rendering: pixelated; }
+.grid45App button { cursor: pointer; }
+.grid45App button:disabled { cursor: default; }
+.grid45App button:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
+.grid45Button, .grid45NavTab, .grid45NavHelpButton {
+  color: #e0edff;
+  background: #1d3050;
+  border: 1px solid #41577c;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.grid45Button:hover, .grid45NavTab:hover { background: #28416b; }
+.grid45NavTabActive, .grid45ButtonPrimary, .grid45Controls > button:last-child {
+  background: var(--mint);
+  color: #05253a;
+  border-color: var(--mint);
+}
+.grid45NavTabActive:hover, .grid45Controls > button:last-child:hover, .grid45ButtonPrimary:hover { background: #96ffe6; }
+.grid45App input { accent-color: var(--mint); }
+.grid45Hud { max-height: calc(100% - 140px); overflow: auto; }
+.levelHeading strong { display: block; font-size: 25px; letter-spacing: -0.7px; margin: 2px 0 12px; }
+.levelChoices { display: flex; gap: 8px; }
+.levelChoices button { flex: 1; padding: 7px; }
+.levelGoal { color: #ffda72; margin: 16px 0 2px; font-weight: 700; }
+.controlHint { margin: 2px 0 12px; font-size: 13px; color: #bed0ec; }
+.grid45Hud .grid45StatList { padding-top: 10px; border-top: 1px solid var(--line); }
+.grid45StatLabel, .grid45MonsterName { color: #b7cbe2; }
+.grid45StatValue { font-variant-numeric: tabular-nums; }
+.grid45Eyebrow { color: var(--mint); }
+.grid45InventoryItem { background: #12213b; border-color: #415675; }
+.grid45InventoryItemInactive { opacity: .54; }
+.grid45EndOverlay { backdrop-filter: none; }
+
+.mazeOptions { margin-top: 14px; border-top: 1px solid var(--line); }
+.mazeOptions summary { font-size: 14px; font-weight: 600; cursor: pointer; padding: 14px 0 0; }
+.mazeOptions summary::marker { color: var(--mint); }
+.mazeOptions .grid45StatList { border: none; }
+.grid45Hud > .grid45Controls { display: inline-flex; float: right; margin: 6px 0 14px; }
+.grid45Hud > .grid45Controls button { padding: 6px 12px; font-size: 14px; }
+.grid45Hud .mazeOptions { clear: both; }
+.grid45Hud { width: min(340px, calc(100vw - 32px)); }
