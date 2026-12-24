@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test'
 test('a pink ball keeps its lit side when it faces in each direction', async ({ page }) => {
   const level = JSON.parse(readFileSync('levels/workshop.json', 'utf8'))
   await page.goto('./')
+  await page.getByRole('button', { name: 'Menu', exact: true }).click()
   await page.getByRole('button', { name: 'Editor', exact: true }).click()
   for (const facing of ['north', 'south', 'west', 'east']) {
     level.cells[1][4] = { mob: ['pink-ball', facing] }

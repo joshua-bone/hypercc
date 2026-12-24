@@ -6,6 +6,7 @@ const arrows = { E: 'ArrowRight', W: 'ArrowLeft', N: 'ArrowUp', S: 'ArrowDown' }
 
 test('play the authored lesson through the editor, undo and replay', async ({ page }) => {
   await page.goto('./')
+  await page.getByRole('button', { name: 'Menu', exact: true }).click()
   await page.getByRole('button', { name: 'Editor', exact: true }).click()
   await page.locator('input[type=file]').setInputFiles('levels/lesson_1.json')
   await expect(page.getByText('Loaded lesson_1.json')).toBeVisible()
@@ -28,6 +29,7 @@ test('play the authored lesson through the editor, undo and replay', async ({ pa
 
 test('Home opens and restarts the lesson independently of the editor', async ({ page }) => {
   await page.goto('./')
+  await page.getByRole('button', { name: 'Menu', exact: true }).click()
   await page.getByRole('button', { name: 'Lesson 1', exact: true }).click()
   const chips = page.locator('[title="Chips Remaining"] .grid45InventoryCount').first()
   await expect(chips).toHaveText('10')

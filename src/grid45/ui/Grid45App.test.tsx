@@ -82,6 +82,7 @@ describe('Grid45App editor', () => {
     const user = userEvent.setup()
     render(<Grid45App />)
 
+    await user.click(screen.getByRole('button', { name: 'Menu' }))
     await user.click(screen.getByRole('button', { name: 'Editor' }))
     await user.click(screen.getByRole('menuitem', { name: 'Level' }))
     await user.click(screen.getByRole('menuitem', { name: 'Level Settings...' }))
@@ -95,6 +96,7 @@ describe('Grid45App editor', () => {
   it('shows a delta badge when bucket fill previews a terrain region', async () => {
     render(<Grid45App />)
 
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
     fireEvent.click(screen.getByRole('button', { name: 'Editor' }))
     fireEvent.click(screen.getByRole('button', { name: 'Wall' }))
     fireEvent.click(screen.getByRole('button', { name: 'Bucket Fill' }))
@@ -155,6 +157,7 @@ describe('Grid45App editor', () => {
     const user = userEvent.setup()
     render(<Grid45App />)
 
+    await user.click(screen.getByRole('button', { name: 'Menu' }))
     await user.click(screen.getByRole('button', { name: 'Editor' }))
     await user.click(screen.getByRole('button', { name: 'Glider' }))
 
@@ -219,6 +222,7 @@ describe('Grid45App editor', () => {
     if (!(initialSlot instanceof HTMLElement)) throw new Error('Expected an inventory orbit slot on the home tab.')
     const initialLeft = Number.parseFloat(initialSlot.style.left)
 
+    await user.click(screen.getByRole('button', { name: 'Menu' }))
     await user.click(screen.getByRole('button', { name: 'Editor' }))
     await user.click(screen.getByRole('button', { name: 'Home' }))
 
@@ -233,6 +237,7 @@ describe('Grid45App editor', () => {
     const user = userEvent.setup()
     render(<Grid45App />)
 
+    await user.click(screen.getByRole('button', { name: 'Menu' }))
     await user.click(screen.getByRole('button', { name: 'Editor' }))
     await user.click(screen.getByRole('button', { name: 'Remove Cell' }))
 
@@ -271,6 +276,7 @@ describe('Grid45App editor', () => {
     const user = userEvent.setup()
     render(<Grid45App />)
 
+    await user.click(screen.getByRole('button', { name: 'Menu' }))
     await user.click(screen.getByRole('button', { name: 'Editor' }))
     const removeCellButton = screen.getByRole('button', { name: 'Remove Cell' })
     await user.click(removeCellButton)

@@ -115,12 +115,6 @@ body {
   text-transform: uppercase;
 }
 
-.grid45NavTabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 .grid45NavActions {
   display: flex;
   align-items: center;
@@ -135,11 +129,6 @@ body {
   color: inherit;
   cursor: pointer;
   font: inherit;
-}
-
-.grid45NavTabActive {
-  border-color: rgba(255, 227, 157, 0.52);
-  background: rgba(200, 169, 107, 0.18);
 }
 
 .grid45NavHelpButton {
@@ -1343,7 +1332,7 @@ body {
 @media (max-width: 980px) {
   .grid45Nav { inset: 8px 8px auto; padding: 6px; }
   .grid45NavBrand { display: none; }
-  .grid45NavTabs, .grid45NavActions { gap: 4px; flex-wrap: nowrap; }
+  .grid45NavActions { gap: 4px; flex-wrap: nowrap; }
   .grid45NavTab { font-size: 14px; padding: 10px; }
   .mobileOptions { display: block; }
   .grid45Hud, .grid45EditorPanel {
@@ -1419,38 +1408,116 @@ body {
   font-weight: 600;
 }
 .grid45Button:hover, .grid45NavTab:hover { background: #28416b; }
-.grid45NavTabActive, .grid45ButtonPrimary, .grid45Controls > button:last-child {
+.grid45ButtonPrimary, .grid45Controls > button:last-child {
   background: linear-gradient(143deg, #a0f9e0, #51dbcc);
   color: #05253a;
   border-color: var(--mint);
 }
-.grid45NavTabActive:hover, .grid45Controls > button:last-child:hover, .grid45ButtonPrimary:hover { background: #96ffe6; }
+.grid45Controls > button:last-child:hover, .grid45ButtonPrimary:hover { background: #96ffe6; }
 .grid45App input { accent-color: var(--mint); }
 .grid45Hud { max-height: calc(100% - 140px); overflow: auto; }
-.levelHeading strong { display: block; font-size: 25px; letter-spacing: -0.7px; margin: 2px 0 12px; }
-.levelChoices { display: flex; gap: 8px; }
-.levelChoices button { flex: 1; padding: 7px; }
-.campaign { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
-.campaignProgress { display: flex; align-items: baseline; justify-content: space-between; }
-.campaignProgress span { color: var(--mint); font-size: 13px; font-variant-numeric: tabular-nums; }
-.campaignMeter { display: flex; gap: 3px; margin: 8px 0 10px; }
-.campaignMeter i { flex: 1; background: #34516c; height: 5px; border-radius: 2px; }
-.campaignMeter i:nth-child(5n+6) { margin-left: 4px; }
-.campaignMeter i.cleared { background: var(--mint); }
-.campaignControls { display: flex; gap: 8px; }
-.campaignControls select {
-  min-width: 0;
-  flex: 1;
-  font: inherit;
-  font-size: 14px;
-  padding: 6px;
-  color: #e0edff;
-  background: #10273e;
-  border: 1px solid #486680;
-  border-radius: 8px;
+.campaignProgress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 13px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--line);
 }
-.campaignControls button { padding: 8px; }
-.levelGoal { color: #ffda72; margin: 16px 0 2px; font-weight: 700; }
+.campaignProgress strong {
+  font-family: 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  font-size: 23px;
+  color: #ffe4a7;
+  text-shadow: 0 2px 0 #020811;
+}
+.campaignProgress span { color: var(--mint); font-size: 13px; font-variant-numeric: tabular-nums; }
+.levelHeading strong { display: block; font-size: 26px; letter-spacing: -.7px; margin: 2px 0 6px; }
+.levelGoal { color: #ffda72; margin: 0 0 2px; font-weight: 700; }
+.campaignLevels {
+  padding: 12px 0 16px;
+  border-block: 1px solid var(--line);
+  display: grid;
+  gap: 12px;
+}
+.chapterLabel {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #d5e5f7;
+  font-size: 14px;
+  font-weight: 650;
+  margin-bottom: 5px;
+}
+.chapterLabel img { width: 23px; height: 23px; }
+.chapterButtons { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; }
+.chapterButtons button {
+  position: relative;
+  color: #ddebff;
+  font: 700 15px / 1.2 'Avenir Next', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(#213e5c, #162e47);
+  border: 1px solid #43617d;
+  border-radius: 8px;
+  padding: 8px 0;
+  box-shadow: inset 0 1px #b8e0ff16, 0 2px #050e20;
+}
+.chapterButtons button.cleared {
+  background: #123f45;
+  color: #91fae0;
+  border-color: #348779;
+}
+.chapterButtons .cleared::after { content: '✓'; font-size: 10px; position: absolute; top: 2px; right: 3px; }
+.chapterButtons button[aria-current] {
+  background: linear-gradient(145deg, #fff2ae, #ffbb4c);
+  color: #351c10;
+  border-color: #ffdf8c;
+  box-shadow: inset 0 1px #fff9e5, 0 2px #934d16, 0 0 12px #ffba5238;
+}
+.chapterButtons button:hover { filter: brightness(1.2); border-color: var(--mint); }
+.gameMenu {
+  width: min(390px, calc(100% - 32px));
+  padding: 0;
+  color: #eff6ff;
+  border: 1px solid #58748c;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #162e49, #08192e);
+  box-shadow: inset 0 1px #fce5b535, 0 16px 48px #020817ca;
+}
+.gameMenu::backdrop { background: #030c1ecd; }
+.gameMenuContent { padding: 18px; }
+.gameMenuContent header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+  font-size: 21px;
+}
+.gameMenuContent header button { padding: 4px 12px; }
+.levelChoices { display: flex; gap: 8px; }
+.levelChoices button { flex: 1; padding: 10px 3px; font-size: 14px; }
+.levelChoices img { width: 44px; display: block; margin: 0 auto 6px; }
+.mobileLevel { display: none; }
+@media (max-width: 980px) {
+  .mobileLevel {
+    display: grid;
+    position: absolute;
+    inset: 134px 0 auto;
+    text-align: center;
+    gap: 3px;
+    pointer-events: none;
+  }
+  .mobileLevel span {
+    font-size: 11px;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    font-weight: 800;
+    color: var(--mint);
+  }
+  .mobileLevel strong { color: #ffe4a7; font-size: 17px; }
+  .campaignProgress strong { font-size: 20px; }
+  .campaignLevels { gap: 8px; }
+  .chapterButtons button { padding: 10px 0; }
+}
 .controlHint { margin: 2px 0 12px; font-size: 13px; color: #bed0ec; }
 .grid45Hud .grid45StatList { padding-top: 10px; border-top: 1px solid var(--line); }
 .grid45StatLabel, .grid45MonsterName { color: #b7cbe2; }

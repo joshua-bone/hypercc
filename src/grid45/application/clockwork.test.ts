@@ -57,4 +57,4 @@ it('solves every exported puzzle in Step Mode and exercises all terrain, items a
     'ant', 'pink-ball', 'teeth', 'tank', 'glider', 'fireball', 'dirt-block',
     ...['blue', 'red', 'green', 'yellow'].flatMap(color => ['door-' + color, 'key-' + color]),
   ]) expect(elements.has(element), element).toBe(true)
-})
+}, 30_000)

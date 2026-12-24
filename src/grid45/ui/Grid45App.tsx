@@ -55,6 +55,7 @@ const DOUBLE_MIDDLE_CLICK_MS = 320
 const DOUBLE_MIDDLE_CLICK_DISTANCE = 8
 const RENDER_SAFE_MARGIN = 20
 
+const chapterIcons = ['key-blue', 'dirt-block', 'ant', 'socket'] as const
 const keyLabels: Record<KeyColor, string> = {
   blue: 'B',
   red: 'R',
@@ -197,13 +198,13 @@ function parseSeedInput(seedInput: string): number | undefined {
   return Math.floor(parsed) >>> 0
 }
 
-function createSession(): Grid45Session {
+function createSession(source: string): Grid45Session {
   return createGrid45Session({
     clock: createIntervalClock(1000 / tickMs),
     seedPort: {
       nextSeed,
     },
-    initialWorld: loadMazeWorldFromJson(lesson),
+    initialWorld: loadMazeWorldFromJson(source),
     initialWorldSize: defaultWorldSize,
     initialAntCount: defaultAntCount,
     initialPinkBallCount: defaultPinkBallCount,
@@ -734,10 +735,13 @@ export default function Grid45App() {
   const editorCameraAngleRef = useRef(0)
   const editorWorldRef = useRef<MazeWorld | null>(null)
   const editorSelectedCellIdRef = useRef<number | null>(null)
-  const [playSession] = useState(createSession)
   const [cleared, setCleared] = useState(readClears)
-  const [selectedLevel, setSelectedLevel] = useState(() => clockwork.find(level => !cleared.has(level.number))?.number ?? 1)
-  const [activeLevel, setActiveLevel] = useState<number | null>(null)
+  const [activeLevel, setActiveLevel] = useState<number | null>(() =>
+    clockwork.find(level => !cleared.has(level.number))?.number ?? 1)
+  const [playSession] = useState(() => createSession(clockwork[(activeLevel ?? 1) - 1].source))
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuDialog = useRef<HTMLDialogElement>(null)
+  const menuButton = useRef<HTMLButtonElement>(null)
   const [playSnapshot, setPlaySnapshot] = useState<GameState>(() => playSession.getSnapshot())
   const [playtestSession, setPlaytestSession] = useState<Grid45Session | null>(null)
   const [playtestSnapshot, setPlaytestSnapshot] = useState<GameState | null>(null)
@@ -755,7 +759,7 @@ export default function Grid45App() {
   const [seedInput, setSeedInput] = useState('')
   const [sceneLayout, setSceneLayout] = useState<Grid45SceneLayout>(EMPTY_SCENE_LAYOUT)
   const [editorBlankSize, setEditorBlankSize] = useState<WorldSize>(defaultWorldSize)
-  const [editorWorld, setEditorWorld] = useState<MazeWorld>(() => normalizeEditorWorld(cloneMazeWorld(playSession.getSnapshot().world)))
+  const [editorWorld, setEditorWorld] = useState<MazeWorld>(() => normalizeEditorWorld(loadMazeWorldFromJson(lesson)))
   const [editorHistory, setEditorHistory] = useState<EditorHistoryEntry[]>([])
   const [editorCameraCenter, setEditorCameraCenter] = useState<Vec2>(() => playSession.getSnapshot().world.cells[playSession.getSnapshot().world.startCellId].center)
   const [editorCameraAngle, setEditorCameraAngle] = useState(0)
@@ -786,7 +790,14 @@ export default function Grid45App() {
   useEffect(() => {
     if (generation && !generationDialog.current?.open) generationDialog.current?.showModal()
   }, [generation])
-  const overlayOpen = !!generation || drawerOpen || helpOpen || editorLevelOpen || editorHintOpen || editorBlankOpen
+  useEffect(() => {
+    if (!menuOpen || !menuDialog.current) return
+    const dialog = menuDialog.current
+    if (dialog.showModal) dialog.showModal()
+    else dialog.open = true
+    return () => dialog.close?.()
+  }, [menuOpen])
+  const overlayOpen = menuOpen || !!generation || drawerOpen || helpOpen || editorLevelOpen || editorHintOpen || editorBlankOpen
   const nextLevel = playSnapshot.levelComplete && activeLevel !== null ? clockwork[activeLevel] : undefined
   const endTitle = playSnapshot.levelComplete ? 'You Win!' : 'You Died!'
   const playtestEndTitle = playtestSnapshot?.levelComplete ? 'You Win!' : 'You Lose!'
@@ -932,8 +943,8 @@ export default function Grid45App() {
     { id: 'tanks', label: 'Tanks', value: tankCount, setValue: setTankCount },
   ] as const
   const playInstructionLine = stepModeEnabled
-    ? 'Step mode: Arrow keys or WASD advance 2 ticks, Space advances 1 tick, Z undoes. Restart replays this maze; Generate builds a new one.'
-    : 'Arrow keys or WASD move. Space starts time. Restart replays this maze; Generate builds a new one.'
+    ? 'Use the arrows or WASD to move two ticks. Space waits one tick. Z undoes the last step.'
+    : 'Arrow keys or WASD move. Space starts time.'
   const editorPlaytestInstructionLine = stepModeEnabled
     ? 'Playtest step mode: Arrow keys or WASD advance 2 ticks, Space advances 1 tick, Z undoes. Press ESC to return to the editor.'
     : 'Playtest running. Arrow keys or WASD move, Space starts time. Press ESC to return to the editor.'
@@ -945,12 +956,13 @@ export default function Grid45App() {
             heading: 'Objective',
             lines: [
               'Collect every chip, pass through the socket, then reach the exit.',
-              'On generated maps, random monster placements can make a route impossible.',
+              'Gravel at a room entrance marks the way back. Choose a numbered level to start it. Your cleared levels are saved on this device.',
+              'Menu opens Lesson 1, Workshop, the editor and the maze generator. Random monsters in generated mazes can block the route.',
             ],
           },
           {
             heading: 'Controls',
-            lines: [playInstructionLine, 'On a small screen, tap the arrows or hold one to move. Open Options for Step Mode. Wait and ↶ let you wait one tick or undo a step.'],
+            lines: [playInstructionLine, 'On a small screen, tap the arrows or hold one to move. Open Levels for Step Mode. Wait and ↶ let you wait one tick or undo a step.'],
           },
           {
             heading: 'Sound',
@@ -1328,6 +1340,9 @@ export default function Grid45App() {
       if (generation) {
         generator.cancel()
         setGeneration(null)
+      } else if (menuOpen) {
+        setMenuOpen(false)
+        menuButton.current?.focus()
       } else if (drawerOpen && !helpOpen && !editorHintOpen && !editorLevelOpen && !editorBlankOpen) {
         setDrawerOpen(false)
       } else if (editorHintOpen) {
@@ -1345,7 +1360,7 @@ export default function Grid45App() {
     return () => {
       window.removeEventListener('keydown', onKeyDown)
     }
-  }, [generator, generation, overlayOpen, drawerOpen, helpOpen, editorBlankOpen, editorHintOpen, editorLevelOpen, playSession, playtestSession])
+  }, [generator, generation, menuOpen, overlayOpen, drawerOpen, helpOpen, editorBlankOpen, editorHintOpen, editorLevelOpen, playSession, playtestSession])
 
   useEffect(() => {
     if (activeTab !== 'editor' || playtestSnapshot || editorMenuOpen === null) return
@@ -1697,7 +1712,7 @@ export default function Grid45App() {
 
   const openLevel = (source: string, level: number | null = null) => {
     setActiveLevel(level)
-    if (level !== null) setSelectedLevel(level)
+    setMenuOpen(false)
     setDrawerOpen(false)
     playSession.loadWorld(loadMazeWorldFromJson(source))
     canvasRef.current?.focus({ preventScroll: true })
@@ -1711,6 +1726,7 @@ export default function Grid45App() {
 
   const generateMap = (options: GenerationOptions, load: (world: MazeWorld) => void) => {
     setDrawerOpen(false)
+    setMenuOpen(false)
     setGeneration('pending')
     generator.start(options, world => {
       load(world)
@@ -2123,25 +2139,18 @@ export default function Grid45App() {
           Hyper<span>CC</span>
         </div>
         <div className="grid45NavActions">
-          <div className="grid45NavTabs">
-            <button
-              className={`grid45NavTab${activeTab === 'play' ? ' grid45NavTabActive' : ''}`}
-              type="button"
-              onClick={() => { setDrawerOpen(false); setActiveTab('play') }}
-            >
-              Home
+          {activeTab === 'play' ? (
+            <button className="grid45NavTab" type="button" ref={menuButton} aria-haspopup="dialog"
+              onClick={() => { setDrawerOpen(false); setMenuOpen(true) }}>
+              Menu
             </button>
-            <button
-              className={`grid45NavTab${activeTab === 'editor' ? ' grid45NavTabActive' : ''}`}
-              type="button"
-              onClick={() => { setDrawerOpen(false); setActiveTab('editor') }}
-            >
-              Editor
-            </button>
-          </div>
+          ) : (
+            <button className="grid45NavTab" type="button"
+              onClick={() => { setDrawerOpen(false); setActiveTab('play') }}>Home</button>
+          )}
           <button type="button" className="grid45NavTab mobileOptions" aria-expanded={drawerOpen}
             onClick={() => setDrawerOpen(!drawerOpen)}>
-            {activeTab === 'play' || playtestSession ? 'Options' : 'Tools'}
+            {activeTab === 'play' ? 'Levels' : playtestSession ? 'Options' : 'Tools'}
           </button>
           <SoundSettings session={activeSession} track={currentSceneState.world.title === 'Lesson 1' ? 'corners' : 'orbit'}
             scene={overlayOpen ? 'paused' : !activeSession ? 'editor' : currentSceneState.levelComplete ? 'won' :
@@ -2152,6 +2161,12 @@ export default function Grid45App() {
         </div>
       </div>
 
+      {activeTab === 'play' && activeLevel && !drawerOpen && orbitFrame && orbitFrame.centerY - orbitFrame.diskRadius > 184 ? (
+        <div className="mobileLevel">
+          <span>Clockwork Isles · {String(activeLevel).padStart(2, '0')}</span>
+          <strong>{playSnapshot.world.title}</strong>
+        </div>
+      ) : null}
       {activeSession && !overlayOpen && !showPlayEndOverlay && !showPlaytestEndOverlay ? (
         <div className="touchPad">
           {(['north', 'west', 'south', 'east'] as const).map((direction, index) => (
@@ -2297,6 +2312,95 @@ export default function Grid45App() {
           </div>
         </div>
       ) : null}
+      {menuOpen && <dialog ref={menuDialog} className="gameMenu" aria-label="Game menu"
+        onClick={event => { if (event.target === event.currentTarget) setMenuOpen(false) }}>
+        <div className="gameMenuContent">
+          <header>
+            <strong>Game menu</strong>
+            <button className="grid45NavTab" type="button" aria-label="Close menu" onClick={() => setMenuOpen(false)}>×</button>
+          </header>
+          <div className="levelChoices">
+            <button type="button" className="grid45Button" onClick={() => openLevel(lesson)}>
+              <img src={paletteIcons.chip} alt="" />Lesson 1
+            </button>
+            <button type="button" className="grid45Button" onClick={() => openLevel(workshop)}>
+              <img src={paletteIcons['dirt-block']} alt="" />Workshop
+            </button>
+            <button type="button" className="grid45Button" onClick={() => { setMenuOpen(false); setActiveTab('editor') }}>
+              <img src={paletteIcons.wall} alt="" />Editor
+            </button>
+          </div>
+          <details className="mazeOptions">
+            <summary>Maze generator</summary>
+            <div className="grid45Controls">
+              <label className="grid45SelectLabel">
+                <span>Size</span>
+                <select
+                  className="grid45Select"
+                  value={worldSize}
+                  onChange={(event) => setWorldSize(event.target.value as WorldSize)}
+                >
+                  {worldSizes.map((size) => (
+                    <option key={size} value={size}>
+                      {worldSizeLabels[size]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="grid45SelectLabel">
+                <span>Seed</span>
+                <input
+                  className="grid45SeedInput"
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="Random"
+                  value={seedInput}
+                  onChange={(event) => setSeedInput(event.target.value)}
+                />
+              </label>
+              <div className="grid45MonsterCompactGrid">
+                {monsterControls.map((control) => (
+                  <div key={control.id} className="grid45MonsterCompactItem">
+                    <div className="grid45MonsterCompactHeader">
+                      <span className="grid45MonsterName">{control.label}</span>
+                      <span className="grid45MonsterCount">{control.value}</span>
+                    </div>
+                    <div className="grid45MonsterCompactControls">
+                      <button
+                        className="grid45Button grid45StepButton"
+                        type="button"
+                        onClick={() => control.setValue((count) => Math.max(MIN_MONSTER_COUNT, count - 1))}
+                      >
+                        -
+                      </button>
+                      <input
+                        aria-label={control.label}
+                        className="grid45Slider"
+                        type="range"
+                        min={MIN_MONSTER_COUNT}
+                        max={MAX_MONSTER_COUNT}
+                        step={1}
+                        value={control.value}
+                        onChange={(event) => control.setValue(Number(event.target.value))}
+                      />
+                      <button
+                        className="grid45Button grid45StepButton"
+                        type="button"
+                        onClick={() => control.setValue((count) => Math.min(MAX_MONSTER_COUNT, count + 1))}
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <button className="grid45Button" onClick={generateNewMap}>
+                Generate Maze
+              </button>
+            </div>
+          </details>
+        </div>
+      </dialog>}
       {generation && <dialog ref={generationDialog} className="generationDialog" aria-label="Maze generation">
         {generation === 'pending' ? <p role="status">Building your maze…</p> :
           <p role="alert">Maze generation failed. Your current map was kept. Try another seed.</p>}
@@ -2339,50 +2443,45 @@ export default function Grid45App() {
 
       {activeTab === 'play' ? (
         <div ref={hudRef} className="grid45Hud">
+          <div className="campaignProgress">
+            <strong>Clockwork Isles</strong>
+            <span>{cleared.size} / {clockwork.length} cleared</span>
+          </div>
           <div className="levelHeading">
             <span className="grid45Eyebrow">
               {activeLevel ? `Level ${activeLevel} · ${chapters[Math.floor((activeLevel - 1) / 5)]}` : 'Hyperbolic maze'}
             </span>
             <strong>{playSnapshot.world.title}</strong>
           </div>
-          <div className="levelChoices">
-            <button type="button" className="grid45Button" onClick={() => openLevel(lesson)}>Lesson 1</button>
-            <button type="button" className="grid45Button" onClick={() => openLevel(workshop)}>Workshop</button>
-          </div>
-          <section className="campaign">
-            <div className="campaignProgress">
-              <strong>Clockwork Isles</strong><span>{cleared.size} / {clockwork.length} cleared</span>
-            </div>
-            <div className="campaignMeter" aria-hidden="true">
-              {clockwork.map(level => <i key={level.number} className={cleared.has(level.number) ? 'cleared' : ''} />)}
-            </div>
-            <div className="campaignControls">
-              <select aria-label="Campaign level" value={selectedLevel} onChange={e => setSelectedLevel(Number(e.target.value))}>
-                {chapters.map((chapter, i) => (
-                  <optgroup label={chapter} key={chapter}>
-                    {clockwork.slice(5 * i, 5 * (i + 1)).map(level => (
-                      <option value={level.number} key={level.number}>
-                        {cleared.has(level.number) ? '✓ ' : ''}{String(level.number).padStart(2, '0')} · {level.title}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-              <button type="button" className="grid45Button grid45ButtonPrimary"
-                onClick={() => openLevel(clockwork[selectedLevel - 1].source, selectedLevel)}>Play level</button>
-            </div>
-          </section>
           <p className="levelGoal">{playSnapshot.levelComplete ? 'Level complete' : chipsRemaining ? `Collect ${chipsRemaining} more chip${chipsRemaining === 1 ? '' : 's'}` :
             playSnapshot.socketCleared ? 'Find the blue exit' : 'Open the socket'}</p>
           <p className="controlHint">{stepModeEnabled ? 'Arrows move · Space waits · Z undoes' : 'Move with arrows or WASD'}</p>
-          <div className="grid45StatList">
-            {homeStatusMetrics.filter(metric => ['Tick', 'Seed'].includes(metric.label)).map((metric) => (
-              <div key={metric.label} className="grid45StatItem">
-                <span className="grid45StatLabel">{metric.label}</span>
-                <span className="grid45StatValue">{metric.value}</span>
+          <nav className="campaignLevels" aria-label="Campaign levels">
+            {chapters.map((chapter, i) => (
+              <div className="campaignChapter" key={chapter}>
+                <div className="chapterLabel">
+                  <img src={paletteIcons[chapterIcons[i]]} alt="" />{chapter}
+                </div>
+                <div className="chapterButtons">
+                  {clockwork.slice(5 * i, 5 * (i + 1)).map(level => {
+                    const number = String(level.number).padStart(2, '0')
+                    const label = `${number} · ${level.title}${cleared.has(level.number) ? ' · Cleared' : ''}`
+                    return (
+                      <button type="button" className={cleared.has(level.number) ? 'cleared' : ''}
+                        key={level.number} title={label} aria-label={label}
+                        aria-current={level.number === activeLevel ? 'step' : undefined}
+                        onClick={() => {
+                          if (level.number === activeLevel) {
+                            setDrawerOpen(false)
+                            canvasRef.current?.focus({ preventScroll: true })
+                          } else openLevel(level.source, level.number)
+                        }}>{number}</button>
+                    )
+                  })}
+                </div>
               </div>
             ))}
-          </div>
+          </nav>
           {showDevToggle ? (
             <label className="grid45Toggle">
               <input
@@ -2407,78 +2506,9 @@ export default function Grid45App() {
             </button>
           </div>
           <details className="mazeOptions">
-            <summary>Maze generator</summary>
-            <div className="grid45Controls">
-            <label className="grid45SelectLabel">
-              <span>Size</span>
-              <select
-                className="grid45Select"
-                value={worldSize}
-                onChange={(event) => setWorldSize(event.target.value as WorldSize)}
-              >
-                {worldSizes.map((size) => (
-                  <option key={size} value={size}>
-                    {worldSizeLabels[size]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="grid45SelectLabel">
-              <span>Seed</span>
-              <input
-                className="grid45SeedInput"
-                type="text"
-                inputMode="numeric"
-                placeholder="Random"
-                value={seedInput}
-                onChange={(event) => setSeedInput(event.target.value)}
-              />
-            </label>
-            <div className="grid45MonsterCompactGrid">
-              {monsterControls.map((control) => (
-                <div key={control.id} className="grid45MonsterCompactItem">
-                  <div className="grid45MonsterCompactHeader">
-                    <span className="grid45MonsterName">{control.label}</span>
-                    <span className="grid45MonsterCount">{control.value}</span>
-                  </div>
-                  <div className="grid45MonsterCompactControls">
-                    <button
-                      className="grid45Button grid45StepButton"
-                      type="button"
-                      onClick={() => control.setValue((count) => Math.max(MIN_MONSTER_COUNT, count - 1))}
-                    >
-                      -
-                    </button>
-                    <input
-                      aria-label={control.label}
-                      className="grid45Slider"
-                      type="range"
-                      min={MIN_MONSTER_COUNT}
-                      max={MAX_MONSTER_COUNT}
-                      step={1}
-                      value={control.value}
-                      onChange={(event) => control.setValue(Number(event.target.value))}
-                    />
-                    <button
-                      className="grid45Button grid45StepButton"
-                      type="button"
-                      onClick={() => control.setValue((count) => Math.min(MAX_MONSTER_COUNT, count + 1))}
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <button className="grid45Button" onClick={generateNewMap}>
-              Generate Maze
-            </button>
-            </div>
-          </details>
-          <details className="mazeOptions">
             <summary>Game statistics</summary>
             <div className="grid45StatList">
-              {homeStatusMetrics.filter(metric => !['Tick', 'Seed'].includes(metric.label)).map(metric => (
+              {homeStatusMetrics.map(metric => (
                 <div key={metric.label} className="grid45StatItem">
                   <span className="grid45StatLabel">{metric.label}</span>
                   <span className="grid45StatValue">{metric.value}</span>

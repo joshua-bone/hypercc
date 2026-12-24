@@ -9,7 +9,7 @@ export const clockwork = Object.keys(levels).sort().map((path, index) => ({
   source: levels[path],
 }))
 
-const progressKey = 'hypercc.clockwork.v1'
+const progressKey = 'hypercc.clockwork.v2'
 
 export function readClears(): Set<number> {
   try {
