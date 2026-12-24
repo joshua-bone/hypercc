@@ -242,7 +242,7 @@ describe('Grid45App editor', () => {
       expect(
         vi
           .mocked(renderGrid45Scene)
-          .mock.calls.some((call) => call[5]?.transition?.progress === 1 / 4),
+          .mock.calls.some((call) => call[5]?.transition?.progress === 0),
       ).toBe(true)
     })
   })

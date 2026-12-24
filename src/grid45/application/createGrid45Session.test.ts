@@ -17,3 +17,17 @@ it('steps twice and undoes both ticks without starting the clock', () => {
   expect(session.getSnapshot().remainingChipCellIds.size).toBe(10)
   expect(start).not.toHaveBeenCalled()
 })
+
+it('publishes exactly one ordered batch per step, never on undo or restart', () => {
+  const session = sessionForLesson()
+  const batches = vi.fn()
+  session.subscribeTicks(batches)
+  session.step('east', 2)
+  session.undo()
+  session.restart()
+  expect(batches).toHaveBeenCalledTimes(1)
+  expect(batches.mock.calls[0][0]).toMatchObject([
+    { state: { tick: 1 }, events: [{ type: 'move' }, { type: 'pickup', cellId: 1, feature: 'chip' }] },
+    { state: { tick: 2 }, events: [] },
+  ])
+})

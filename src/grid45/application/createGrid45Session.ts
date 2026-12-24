@@ -1,10 +1,12 @@
-import { createInitialGameState, advanceGame } from '../domain/engine'
+import type { TickResult } from '../domain/gameEvents'
+import { createInitialGameState, advanceWithEvents } from '../domain/engine'
 import type { GameState, MazeWorld, MoveIntent } from '../domain/model'
 import { createGrid45World, defaultAntCount, defaultPinkBallCount, defaultTankCount, defaultTeethCount, defaultWorldSize, type WorldSize } from '../domain/world'
 import type { ClockPort, SeedPort } from './ports'
 
 export type Grid45Session = {
   getSnapshot(): GameState
+  subscribeTicks(listener: (ticks: readonly TickResult[]) => void): () => void
   subscribe(listener: (state: GameState) => void): () => void
   setIntent(intent: MoveIntent): void
   step(intent: MoveIntent, ticks: number): void
@@ -37,6 +39,7 @@ export function createGrid45Session(options: CreateGrid45SessionOptions): Grid45
     initialTeethCount = defaultTeethCount,
     initialTankCount = defaultTankCount,
   } = options
+  const tickListeners = new Set<(ticks: readonly TickResult[]) => void>()
   const listeners = new Set<(state: GameState) => void>()
   let worldSize = initialWorldSize
   let antCount = initialAntCount
@@ -53,7 +56,8 @@ export function createGrid45Session(options: CreateGrid45SessionOptions): Grid45
   let stopClock = () => {}
   let running = false
 
-  const emit = () => {
+  const emit = (ticks?: TickResult[]) => {
+    if (ticks) for (const listener of tickListeners) listener(ticks)
     for (const listener of listeners) listener(state)
   }
 
@@ -69,8 +73,9 @@ export function createGrid45Session(options: CreateGrid45SessionOptions): Grid45
   }
 
   const tick = () => {
-    state = advanceGame(state, pendingIntent)
-    emit()
+    const tick = advanceWithEvents(state, pendingIntent)
+    state = tick.state
+    emit([tick])
     if (state.levelComplete || state.playerDead) haltClock()
   }
 
@@ -83,6 +88,10 @@ export function createGrid45Session(options: CreateGrid45SessionOptions): Grid45
   return {
     getSnapshot() {
       return state
+    },
+    subscribeTicks(listener) {
+      tickListeners.add(listener)
+      return () => { tickListeners.delete(listener) }
     },
     subscribe(listener) {
       listeners.add(listener)
@@ -103,12 +112,15 @@ export function createGrid45Session(options: CreateGrid45SessionOptions): Grid45
       haltClock()
       if (state.levelComplete || state.playerDead) return
       pushHistory()
+      const batch: TickResult[] = []
       for (let stepIndex = 0; stepIndex < ticks; stepIndex += 1) {
-        state = advanceGame(state, stepIndex === 0 ? intent : 'stay')
+        const result = advanceWithEvents(state, stepIndex === 0 ? intent : 'stay')
+        state = result.state
+        batch.push(result)
         if (state.levelComplete || state.playerDead) break
       }
       pendingIntent = 'stay'
-      emit()
+      emit(batch)
     },
     undo() {
       haltClock()

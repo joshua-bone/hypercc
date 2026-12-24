@@ -1,3 +1,4 @@
+import type { EmitEvent, GameEvent, TickResult } from './gameEvents'
 import { hyperbolicDistance } from '../../hyper/poincare'
 import { cameraAngleForMove } from './camera'
 import { directions, resolveCameraRelativeExits } from './directions'
@@ -333,6 +334,7 @@ function advanceMonsters(
   state: MonsterTraversalState,
   monsters: MonsterState[],
   playerCellId: number,
+  emit: EmitEvent,
 ): MonsterAdvanceResult {
   const nextMonsters: MonsterState[] = []
   const occupiedCellIds = new Set(monsters.map((monster) => monster.cellId))
@@ -387,7 +389,8 @@ function advanceMonsters(
         continue
       }
 
-  const nextMonster = {
+      emit('move', targetId, monster.id)
+      const nextMonster = {
         ...activeMonster,
         cellId: targetId,
         facing: nextFacingFromMove(state.world, monster.cellId, targetId, direction),
@@ -412,21 +415,25 @@ function advanceMonsters(
       const enteredCell = state.world.cells[targetId]
       const enteredKind = resolvedCellKind({ world: state.world, terrainOverrides, togglePhase }, targetId)
       if (isBombActive({ world: state.world, removedBombCellIds }, targetId)) {
+        emit('blast', targetId, monster.id)
         removedBombCellIds = removeBombCell(removedBombCellIds, targetId)
         moved = true
         break
       }
 
       if (enteredKind === 'water' && activeMonster.kind !== 'glider') {
+        emit('splash', targetId, monster.id)
         moved = true
         break
       }
 
       nextMonsters.push(nextMonster)
       if (enteredCell.feature === 'green-button') {
+        emit('switch', targetId, monster.id)
         togglePhase = !togglePhase
       }
       if (enteredCell.feature === 'tank-button') {
+        emit('switch', targetId, monster.id)
         tankDirectionsReversed = !tankDirectionsReversed
         for (let index = 0; index < nextMonsters.length; index += 1) {
           nextMonsters[index] = reverseTankFacing(nextMonsters[index])
@@ -453,6 +460,22 @@ function advanceMonsters(
 }
 
 export function advanceGame(state: GameState, intent: MoveIntent): GameState {
+  return advanceWithEvents(state, intent).state
+}
+
+export function advanceWithEvents(state: GameState, intent: MoveIntent): TickResult {
+  const events: GameEvent[] = []
+  const emit: EmitEvent = (type, cellId, actor = 'player') => {
+    const cell = state.world.cells[cellId]
+    events.push({ type, cellId, actor, feature: cell.feature, terrain: resolvedCellKind(state, cellId), tick: state.tick + 1 })
+  }
+  const next = resolveTick(state, intent, emit)
+  if (!state.playerDead && next.playerDead) emit('death', next.playerCellId)
+  if (!state.levelComplete && next.levelComplete) emit('win', next.playerCellId)
+  return { state: next, events }
+}
+
+function resolveTick(state: GameState, intent: MoveIntent, emit: EmitEvent): GameState {
   let playerCellId = state.playerCellId
   let playerFacing = state.playerFacing
   let cameraAngle = state.cameraAngle
@@ -511,12 +534,16 @@ export function advanceGame(state: GameState, intent: MoveIntent): GameState {
           playerFacing = intent
           lastOutcome = 'blocked'
         } else {
+          emit('push', pushTargetId, blockingMonster.id)
           const pushedTerrain = resolvedCellKind({ world: state.world, terrainOverrides, togglePhase }, pushTargetId)
 
           if (pushedTerrain === 'water') {
+            emit('splash', pushTargetId, blockingMonster.id)
+            emit('terrain', pushTargetId, blockingMonster.id)
             terrainOverrides = overrideTerrainKind(terrainOverrides, pushTargetId, 'dirt')
             monsters = monsters.filter((_, index) => index !== blockingMonsterIndex)
           } else if (isBombActive({ world: state.world, removedBombCellIds }, pushTargetId)) {
+            emit('blast', pushTargetId, blockingMonster.id)
             removedBombCellIds = removeBombCell(removedBombCellIds, pushTargetId)
             monsters = monsters.filter((_, index) => index !== blockingMonsterIndex)
           } else {
@@ -532,9 +559,11 @@ export function advanceGame(state: GameState, intent: MoveIntent): GameState {
 
             const pushedIntoCell = state.world.cells[pushTargetId]
             if (pushedIntoCell.feature === 'green-button') {
+              emit('switch', pushTargetId, blockingMonster.id)
               togglePhase = !togglePhase
             }
             if (pushedIntoCell.feature === 'tank-button') {
+              emit('switch', pushTargetId, blockingMonster.id)
               monsters = reverseTankMonsters(monsters)
             }
           }
@@ -542,16 +571,19 @@ export function advanceGame(state: GameState, intent: MoveIntent): GameState {
           playerFacing = intent
           cameraAngle = cameraAngleForMove(state.world.cells[playerCellId].center, targetCell.center, intent)
           playerCellId = targetId
+          emit('move', targetId)
           const enteredTerrain = resolvedCellKind({ world: state.world, terrainOverrides, togglePhase }, targetId)
 
           if (state.remainingChipCellIds.has(targetId)) {
             remainingChipCellIds = new Set(state.remainingChipCellIds)
             remainingChipCellIds.delete(targetId)
+            emit('pickup', targetId)
           }
           const keyColor = keyColorFromFeature(targetCell.feature)
           if (keyColor !== null && !state.collectedKeyCellIds.has(targetId)) {
             collectedKeyCellIds = new Set(state.collectedKeyCellIds)
             collectedKeyCellIds.add(targetId)
+            emit('pickup', targetId)
             keyInventory = {
               ...keyInventory,
               [keyColor]: keyInventory[keyColor] + 1,
@@ -560,25 +592,32 @@ export function advanceGame(state: GameState, intent: MoveIntent): GameState {
           if ((targetCell.feature === 'flippers' || targetCell.feature === 'fire-boots') && !state.collectedPickupCellIds.has(targetId)) {
             collectedPickupCellIds = new Set(state.collectedPickupCellIds)
             collectedPickupCellIds.add(targetId)
+            emit('pickup', targetId)
             if (targetCell.feature === 'flippers') hasFlippers = true
             if (targetCell.feature === 'fire-boots') hasFireBoots = true
           }
 
           if (targetCell.feature === 'socket') {
             socketCleared = true
+            emit('socket', targetId)
           }
           if (targetCell.feature === 'green-button') {
+            emit('switch', targetId)
             togglePhase = !togglePhase
           }
           if (targetCell.feature === 'tank-button') {
+            emit('switch', targetId)
             monsters = reverseTankMonsters(monsters)
           }
           terrainOverrides = applyEnteredTerrainEffect(terrainOverrides, targetId, enteredTerrain)
+          if (enteredTerrain === 'dirt' || enteredTerrain === 'popup-wall') emit('terrain', targetId)
           if ((enteredTerrain === 'water' && !hasFlippers) || (enteredTerrain === 'fire' && !hasFireBoots)) {
+            if (enteredTerrain === 'water') emit('splash', targetId)
             playerDead = true
             recoveryTicks = 0
             lastOutcome = 'dead'
           } else if (isBombActive({ world: state.world, removedBombCellIds }, targetId)) {
+            emit('blast', targetId)
             removedBombCellIds = removeBombCell(removedBombCellIds, targetId)
             playerDead = true
             recoveryTicks = 0
@@ -594,6 +633,7 @@ export function advanceGame(state: GameState, intent: MoveIntent): GameState {
       if (doorColor !== null && !state.openedDoorCellIds.has(targetId)) {
         openedDoorCellIds = new Set(state.openedDoorCellIds)
         openedDoorCellIds.add(targetId)
+        emit('door', targetId)
         if (doorColor !== 'green') {
           keyInventory = {
             ...keyInventory,
@@ -605,6 +645,7 @@ export function advanceGame(state: GameState, intent: MoveIntent): GameState {
       playerFacing = intent
       cameraAngle = cameraAngleForMove(state.world.cells[playerCellId].center, targetCell.center, intent)
       playerCellId = targetId
+      emit('move', targetId)
       const enteredTerrain = resolvedCellKind({ world: state.world, terrainOverrides, togglePhase }, targetId)
 
       const collidedWithMonster = blockingMonster !== null
@@ -616,11 +657,13 @@ export function advanceGame(state: GameState, intent: MoveIntent): GameState {
         if (state.remainingChipCellIds.has(targetId)) {
           remainingChipCellIds = new Set(state.remainingChipCellIds)
           remainingChipCellIds.delete(targetId)
+          emit('pickup', targetId)
         }
         const keyColor = keyColorFromFeature(targetCell.feature)
         if (keyColor !== null && !state.collectedKeyCellIds.has(targetId)) {
           collectedKeyCellIds = new Set(state.collectedKeyCellIds)
           collectedKeyCellIds.add(targetId)
+          emit('pickup', targetId)
           keyInventory = {
             ...keyInventory,
             [keyColor]: keyInventory[keyColor] + 1,
@@ -629,25 +672,32 @@ export function advanceGame(state: GameState, intent: MoveIntent): GameState {
         if ((targetCell.feature === 'flippers' || targetCell.feature === 'fire-boots') && !state.collectedPickupCellIds.has(targetId)) {
           collectedPickupCellIds = new Set(state.collectedPickupCellIds)
           collectedPickupCellIds.add(targetId)
+          emit('pickup', targetId)
           if (targetCell.feature === 'flippers') hasFlippers = true
           if (targetCell.feature === 'fire-boots') hasFireBoots = true
         }
 
         if (targetCell.feature === 'socket') {
           socketCleared = true
+          emit('socket', targetId)
         }
         if (targetCell.feature === 'green-button') {
+          emit('switch', targetId)
           togglePhase = !togglePhase
         }
         if (targetCell.feature === 'tank-button') {
+          emit('switch', targetId)
           monsters = reverseTankMonsters(monsters)
         }
         terrainOverrides = applyEnteredTerrainEffect(terrainOverrides, targetId, enteredTerrain)
+        if (enteredTerrain === 'dirt' || enteredTerrain === 'popup-wall') emit('terrain', targetId)
         if ((enteredTerrain === 'water' && !hasFlippers) || (enteredTerrain === 'fire' && !hasFireBoots)) {
+          if (enteredTerrain === 'water') emit('splash', targetId)
           playerDead = true
           recoveryTicks = 0
           lastOutcome = 'dead'
         } else if (isBombActive({ world: state.world, removedBombCellIds }, targetId)) {
+          emit('blast', targetId)
           removedBombCellIds = removeBombCell(removedBombCellIds, targetId)
           playerDead = true
           recoveryTicks = 0
@@ -680,6 +730,7 @@ export function advanceGame(state: GameState, intent: MoveIntent): GameState {
       },
       monsters,
       playerCellId,
+      emit,
     )
     monsters = monsterAdvance.monsters
     removedBombCellIds = monsterAdvance.removedBombCellIds

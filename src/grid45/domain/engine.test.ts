@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { directions } from './directions'
-import { advanceGame, createInitialGameState } from './engine'
+import { advanceGame, advanceWithEvents, createInitialGameState } from './engine'
 import { currentCellKind } from './model'
 import { createGrid45World } from './world'
 import { createBlankFloorEditorWorld } from '../ui/editorHelpers'
@@ -151,4 +151,46 @@ describe('engine', () => {
     expect(afterMonsterAdvance.terrainOverrides.get(targetCellId)).toBe('wall')
     expect(afterMonsterAdvance.monsters.some((monster) => monster.cellId === targetCellId)).toBe(false)
   })
+})
+
+it('emits feedback only for resolved actions, including terminal moves', () => {
+  const { world, targetCellId, moveDirection } = createBlankTraversalWorld()
+  const cell = world.cells[targetCellId]
+  const state = createInitialGameState(world)
+  const go = () => advanceWithEvents(state, moveDirection)
+  cell.feature = 'door-green'
+  expect(go().events).toEqual([])
+  state.keyInventory.green = 1
+  expect(go().state.keyInventory.green).toBe(1)
+  expect(go().events.map(e => e.type)).toEqual(['door', 'move'])
+  cell.feature = 'exit'
+  expect(go().events.map(e => e.type)).toEqual(['move', 'win'])
+  cell.feature = 'bomb'
+  expect(go().events.map(e => e.type)).toEqual(['move', 'blast', 'death'])
+  cell.feature = 'none'
+  cell.kind = 'water'
+  expect(go().events.map(e => e.type)).toEqual(['move', 'splash', 'death'])
+})
+
+it('keeps both switch events even when two tanks cancel a toggle, and reports removed actors', () => {
+  const { world } = createBlankTraversalWorld()
+  const state = createInitialGameState(world)
+  const [a, b] = [world.cells[0].exits.north!, world.cells[0].exits.south!]
+  const targets = [world.cells[a].exits.north!, world.cells[b].exits.south!]
+  state.monsters = [
+    { id: 0, kind: 'tank', facing: 'north', cellId: a, recoveryTicks: 0 },
+    { id: 1, kind: 'tank', facing: 'south', cellId: b, recoveryTicks: 0 },
+  ]
+  for (const id of targets) world.cells[id].feature = 'green-button'
+  const tick = advanceWithEvents(state, 'stay')
+  expect(tick.state.togglePhase).toBe(false)
+  expect(tick.events.filter(e => e.type === 'switch')).toHaveLength(2)
+  world.cells[targets[0]].feature = 'bomb'
+  expect(advanceWithEvents(state, 'stay').events).toContainEqual(expect.objectContaining({ type: 'blast', actor: 0 }))
+  state.monsters = [{ id: 0, kind: 'dirt-block', cellId: a, facing: 'north', recoveryTicks: 0 }]
+  world.cells[targets[0]].feature = 'none'
+  world.cells[targets[0]].kind = 'water'
+  const push = advanceWithEvents(state, 'north')
+  expect(push.events.map(e => e.type)).toEqual(['push', 'splash', 'terrain', 'move'])
+  expect(push.state.terrainOverrides.get(targets[0])).toBe('dirt')
 })
