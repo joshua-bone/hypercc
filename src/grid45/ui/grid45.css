@@ -1439,3 +1439,24 @@ body {
 .grid45Hud > .grid45Controls button { padding: 6px 12px; font-size: 14px; }
 .grid45Hud .mazeOptions { clear: both; }
 .grid45Hud { width: min(340px, calc(100vw - 32px)); }
+
+.soundPanel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  gap: 14px;
+  width: 228px;
+  padding: 18px;
+  border: 1px solid #466282;
+  border-radius: 14px;
+  background: #102039;
+  box-shadow: 0 12px 32px #02091199;
+  color: #ecf5ff;
+  font-size: 14px;
+  accent-color: var(--mint);
+}
+.soundPanel input[type="range"] { display: block; width: 100%; margin: 9px 0 0; }
+@media (max-width: 400px) {
+  .grid45NavTab { padding: 10px 6px; font-size: 13px; }
+}

@@ -1,3 +1,4 @@
+import { SoundSettings } from './SoundSettings'
 import lesson from '../../../levels/lesson_1.json?raw'
 import { progressAt, reducedMotion } from './scenePlayback'
 import type { GameEvent } from '../domain/gameEvents'
@@ -2154,6 +2155,9 @@ export default function Grid45App() {
             onClick={() => setDrawerOpen(!drawerOpen)}>
             {activeTab === 'play' || playtestSession ? 'Options' : 'Tools'}
           </button>
+          <SoundSettings session={activeSession} track={currentSceneState.world.title === 'Lesson 1' ? 'corners' : 'orbit'}
+            scene={overlayOpen ? 'paused' : !activeSession ? 'editor' : currentSceneState.levelComplete ? 'won' :
+              currentSceneState.playerDead ? 'lost' : stepModeEnabled ? 'step' : activeTab === 'play' ? 'play' : 'playtest'} />
           <button className="grid45NavHelpButton" type="button" onClick={() => setHelpOpen(true)} aria-label="Open help">
             ?
           </button>
