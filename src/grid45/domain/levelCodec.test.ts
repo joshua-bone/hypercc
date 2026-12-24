@@ -72,3 +72,24 @@ describe('levelCodec', () => {
     expect(reloaded.cells.some((cell) => cell.kind === 'popup-wall')).toBe(true)
   })
 })
+
+import { advanceWithEvents, createInitialGameState } from './engine'
+import { resolveCameraRelativeExits } from './directions'
+
+it('Workshop survives an editor round trip and requires equipment to cross its hazards', () => {
+  const source = loadMazeWorldFromJson(readFileSync('levels/workshop.json', 'utf8'))
+  const world = loadMazeWorldFromJson(stringifyOfficialLevel(mazeWorldToOfficialLevel(source)))
+  expect(world.title).toBe('Workshop')
+  let state = createInitialGameState(world)
+  expect(advanceWithEvents(state, 'south').state.playerDead).toBe(true)
+  const events: string[] = []
+  for (const dir of 'WWEESSNNESNEEEWWWWNNN') {
+    const intent = directions['NESW'.indexOf(dir)]
+    expect(resolveCameraRelativeExits(state)[intent]).not.toBeNull()
+    const tick = advanceWithEvents(state, intent)
+    events.push(...tick.events.map(event => event.type))
+    state = advanceWithEvents(tick.state, 'stay').state
+  }
+  expect(events).toEqual(expect.arrayContaining(['push', 'splash', 'switch', 'socket', 'win']))
+  expect(state.levelComplete).toBe(true)
+})

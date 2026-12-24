@@ -1,3 +1,4 @@
+import type { GameEvent } from '../domain/gameEvents'
 import { geodesicPolyline } from '../../hyper/geodesic'
 import { hyperbolicDistance } from '../../hyper/poincare'
 import { dot, norm, type Vec2 } from '../../hyper/vec2'
@@ -26,6 +27,7 @@ type ProjectedCell = {
 
 export type Grid45RenderOptions = {
   elapsedMs?: number
+  effects?: { event: GameEvent; age: number }[]
   cameraCellId?: number
   cameraCenter?: Vec2
   cameraAngle?: number
@@ -1009,7 +1011,12 @@ export function renderGrid45Scene(
   ctx.arc(centerX, centerY, diskRadius, 0, Math.PI * 2)
   ctx.clip()
   for (const projected of projectedCells) {
-    if (projected.cell.feature === 'none' || projected.cell.kind === 'void') continue
+    const kind = currentCellKind(projected.cell.kind, state.togglePhase, state.terrainOverrides.get(projected.cell.id))
+    if (options?.elapsedMs && (kind === 'water' || kind === 'fire') && tileset?.clips) {
+      const frame = frameFor(tileset.clips[kind], options.elapsedMs + projected.cell.id * 47, false)
+      if (frame.image !== tileset.tiles[kind]) drawCellSprite(ctx, projected.shape, frame.image)
+    }
+    if (projected.cell.feature === 'none' || kind === 'void') continue
     const featureSprite = tileset ? featureSpriteForCell(projected.cell, state, tileset) : null
     if (featureSprite) {
       const feature = projected.cell.feature
@@ -1017,6 +1024,12 @@ export function renderGrid45Scene(
       const span = Math.min(maxX - minX, maxY - minY)
       if ((doorColorFromFeature(feature) || feature === 'exit') && span >= 16) {
         drawCellSprite(ctx, projected.shape, featureSprite)
+        if (feature === 'exit' && options?.elapsedMs) {
+          ctx.save()
+          ctx.globalAlpha = 0.13 + 0.12 * Math.sin(options.elapsedMs / 320)
+          fillCell(ctx, projected.shape.outline, '#8fffff')
+          ctx.restore()
+        }
       } else {
         const center = projectWorldPoint(projected.cell.center, cameraCenter, cameraAngle, centerX, centerY, diskRadius)
         const hover = span > 40 && (feature === 'chip' || keyColorFromFeature(feature)) && options?.elapsedMs
@@ -1028,13 +1041,34 @@ export function renderGrid45Scene(
     }
     if (!tileset) {
       const featureFill = featureFillForCell(projected.cell, state)
-      if (featureFill) fillCell(ctx, projected.shape.outline, featureFill)
+      if (featureFill) {
+        fillCell(ctx, projected.shape.outline, featureFill)
+        const center = shapeCenter(projected.shape)
+        const feature = projected.cell.feature
+        const label = feature.startsWith('door-') ? '🔒' : feature.startsWith('key-') ? '⚿' :
+          feature === 'exit' ? '⇥' : feature === 'socket' ? '□' : feature === 'chip' ? '◆' :
+          feature === 'hint' ? '?' : feature === 'bomb' ? '✹' : feature === 'flippers' ? '≈' : feature === 'fire-boots' ? '♨' : '●'
+        ctx.fillStyle = '#08101f'
+        ctx.font = 'bold ' + spriteSizeForShape(projected.shape, 8, 36, 0.45) + 'px sans-serif'
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.fillText(label, center.x, center.y)
+      }
     }
   }
 
   const previousMonsterById = transition ? new Map(transition.fromState.monsters.map((monster) => [monster.id, monster])) : new Map<number, MonsterState>()
 
-  for (const monster of state.monsters) {
+  const actors = [...state.monsters]
+  // A block disappearing in water still travels to the splash cell.
+  if (transition) {
+    for (const { event } of options?.effects ?? []) {
+      if (event.type !== 'push' || event.actor === 'player' || actors.some(actor => actor.id === event.actor)) continue
+      const prior = previousMonsterById.get(event.actor)
+      if (prior) actors.push({ ...prior, cellId: event.cellId })
+    }
+  }
+  for (const monster of actors) {
     const monsterShape = projectedCellById.get(monster.cellId)?.shape
     const previousMonster = previousMonsterById.get(monster.id)
     const previousMonsterShape = previousMonster ? projectedCellById.get(previousMonster.cellId)?.shape : undefined
@@ -1058,10 +1092,12 @@ export function renderGrid45Scene(
     }
 
     if (!monsterShape && !previousMonsterShape) continue
-    const spriteSize = spriteSizeForShape(monsterShape ?? previousMonsterShape, 24, 68, monster.kind === 'dirt-block' ? 0.72 : 0.4)
+    const spriteSize = spriteSizeForShape(monsterShape ?? previousMonsterShape, 9, 82, monster.kind === 'dirt-block' ? 0.88 : 0.55)
 
     if (tileset) {
-      const sprite = monsterBaseSprite(monster, tileset)
+      const clip = tileset.clips?.[monster.kind + '-' + monster.facing] ?? tileset.clips?.[monster.kind]
+      const sprite = clip && options?.elapsedMs && spriteSize >= 14
+        ? frameFor(clip, options.elapsedMs + monster.id * 69, false).image : monsterBaseSprite(monster, tileset)
       const rotation = monsterSpriteRotation(monster, state, { cameraCenter, cameraAngle })
       const facingVector = monsterFacingVector(monster, state, { cameraCenter, cameraAngle })
       ctx.imageSmoothingEnabled = false
@@ -1130,9 +1166,14 @@ export function renderGrid45Scene(
     if (playerShape && tileset) {
       const spriteSize = spriteSizeForShape(playerShape ?? previousPlayerShape, 36, 96, 0.42)
       ctx.imageSmoothingEnabled = false
-      const clip = tileset.clips?.['walk-' + state.playerFacing]
       const moving = transition && transition.fromState.playerCellId !== state.playerCellId
-      const pose = moving && clip ? frameFor(clip, transition.progress * 100, false).image : playerSpriteForState(state, tileset)
+      const swim = state.hasFlippers && currentCellKind(state.world.cells[state.playerCellId].kind,
+        state.togglePhase, state.terrainOverrides.get(state.playerCellId)) === 'water'
+      const idle = (options?.elapsedMs ?? 0) % 3900
+      const clipId = swim ? 'swim-' : moving ? 'walk-' : idle > 3620 ? 'idle-' : 'walk-'
+      const clip = tileset.clips?.[clipId + state.playerFacing]
+      const time = swim ? options?.elapsedMs ?? 0 : moving ? transition.progress * 100 : Math.max(0, idle - 3620)
+      const pose = clip ? frameFor(clip, time, false).image : playerSpriteForState(state, tileset)
       ctx.fillStyle = 'rgba(14,23,53,.28)'
       ctx.beginPath()
       ctx.ellipse(playerRenderCenter.x, playerRenderCenter.y + spriteSize * 0.47, spriteSize * 0.33, spriteSize * 0.068, 0, 0, 2 * Math.PI)
@@ -1152,6 +1193,19 @@ export function renderGrid45Scene(
     }
   }
 
+  if (tileset?.clips) {
+    for (const { event, age } of options?.effects ?? []) {
+      const id = event.type === 'blast' || event.type === 'splash' ? event.type : 'spark'
+      const clip = tileset.clips[id]
+      const ms = age - (event.actor === 'player' ? 30 : 75)
+      const projected = projectedCellById.get(event.cellId)
+      if (!projected || ms < 0 || ms >= clip.frames.length * clip.frameMs || event.type === 'push') continue
+      const center = projectWorldPoint(projected.cell.center, cameraCenter, cameraAngle, centerX, centerY, diskRadius)
+      const size = spriteSizeForShape(projected.shape, 10, id === 'spark' ? 64 : 115, 0.66)
+      const lift = id === 'spark' ? size * (0.45 + ms / 420) : 0
+      ctx.drawImage(frameFor(clip, ms, false).image, center.x - size / 2, center.y - size / 2 - lift, size, size)
+    }
+  }
   ctx.restore()
 
   ctx.strokeStyle = '#6e94af'

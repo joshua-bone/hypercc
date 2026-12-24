@@ -19,3 +19,19 @@ it('selects representative stills and respects loop boundaries', () => {
   expect(frameFor(clip, 100, false)).toBe(frames[0])
   expect(frameFor({ ...clip, loop: false }, 120, false)).toBe(frames[1])
 })
+
+import { sheets, turnsFromNorth } from './spriteAtlas'
+it('covers terrain, features, creatures and both player cycles with unique clips', () => {
+  const ids = Object.values(sheets).flat().map(clip => clip.id)
+  expect(new Set(ids).size).toBe(ids.length)
+  expect(ids).toEqual(expect.arrayContaining([
+    'floor', 'wall', 'popup-wall', 'toggle-wall', 'toggle-floor', 'fire', 'water', 'dirt', 'gravel',
+    'bomb', 'chip', 'flippers', 'fire-boots', 'green-button', 'hint', 'socket', 'tank-button', 'exit',
+    ...['blue', 'green', 'yellow', 'red'].flatMap(color => ['key-' + color, 'door-' + color]),
+    'ant', 'pink-ball', 'glider', 'fireball', 'tank', 'teeth', 'dirt-block',
+    ...['north', 'east', 'south', 'west'].flatMap(dir => ['walk-' + dir, 'swim-' + dir, 'idle-' + dir]),
+    'blast', 'splash', 'spark', 'won', 'lost',
+  ]))
+  expect(turnsFromNorth.east).toBe(1)
+  expect(turnsFromNorth.west).toBe(3)
+})

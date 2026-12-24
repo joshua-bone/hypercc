@@ -1,4 +1,5 @@
 import { SoundSettings } from './SoundSettings'
+import workshop from '../../../levels/workshop.json?raw'
 import lesson from '../../../levels/lesson_1.json?raw'
 import { progressAt, reducedMotion } from './scenePlayback'
 import type { GameEvent } from '../domain/gameEvents'
@@ -173,6 +174,14 @@ function isMobTool(tool: EditorPaintTool): tool is 'ant' | 'pink-ball' | 'teeth'
 }
 
 const iconUrls = new WeakMap<HTMLCanvasElement, string>()
+
+function ResultPose({ tileset, won }: { tileset: Grid45Tileset | null; won: boolean }) {
+  const clip = tileset?.clips?.[won ? 'won' : 'lost']
+  if (!clip) return null
+  return <div className="resultPose" aria-hidden="true">
+    {clip.frames.map(({ image }, index) => <img key={index} src={makePaletteIcon(image)} alt="" />)}
+  </div>
+}
 
 function makePaletteIcon(sprite?: HTMLCanvasElement | null): string | undefined {
   if (!sprite) return
@@ -797,6 +806,7 @@ export default function Grid45App() {
   })
   const transitionRef = useRef<Grid45RenderOptions['transition']>()
   const presentation = useRef<{ state: GameState; events: GameEvent[] } | null>(null)
+  const effects = useRef<{ event: GameEvent; start: number }[]>([])
   const previousScene = useRef<GameState | null>(null)
   const editorCameraCenterRef = useRef<Vec2 | null>(null)
   const editorCameraAngleRef = useRef(0)
@@ -1226,7 +1236,9 @@ export default function Grid45App() {
 
     options.transition = transitionRef.current
     if (activeSession && !overlayOpen && !reducedMotion()) {
-      options.elapsedMs = performance.now()
+      const now = performance.now()
+      if (!stepModeEnabled) options.elapsedMs = now
+      options.effects = effects.current.map(({ event, start }) => ({ event, age: now - start }))
     }
     if (activeTab === 'play') return options
 
@@ -1300,17 +1312,28 @@ export default function Grid45App() {
     previousScene.current = currentSceneState
     transitionRef.current = undefined
     if (!fromState || !batch || batch.state !== currentSceneState || reducedMotion() ||
-        fromState.world !== currentSceneState.world || fromState.tick >= currentSceneState.tick ||
-        !batch.events.some(event => event.type === 'move' || event.type === 'push')) return
+        fromState.world !== currentSceneState.world || fromState.tick >= currentSceneState.tick) {
+      effects.current = []
+      return
+    }
 
     const start = performance.now()
-    transitionRef.current = { fromState, progress: 0 }
+    const travel = batch.events.some(event => event.type === 'move' || event.type === 'push')
+    effects.current = effects.current.filter(effect => start - effect.start < 330 && effect.event.type !== 'push')
+    for (const event of batch.events) {
+      if (['pickup', 'door', 'socket', 'switch', 'push', 'splash', 'blast'].includes(event.type)) {
+        effects.current.push({ event, start })
+      }
+    }
+    if (!travel && !effects.current.length) return
+    if (travel) transitionRef.current = { fromState, progress: 0 }
     let frameId = 0
     const step = (now: number) => {
       const progress = progressAt(now, start, MOVE_MS)
-      transitionRef.current = progress < 1 ? { fromState, progress } : undefined
+      transitionRef.current = travel && progress < 1 ? { fromState, progress } : undefined
+      effects.current = effects.current.filter(effect => now - effect.start < 330)
       drawRef.current?.()
-      if (progress < 1) frameId = window.requestAnimationFrame(step)
+      if (transitionRef.current || effects.current.length) frameId = window.requestAnimationFrame(step)
     }
     frameId = window.requestAnimationFrame(step)
     return () => {
@@ -1640,13 +1663,13 @@ export default function Grid45App() {
     return () => {
       drawRef.current = null
     }
-  }, [activeTab, currentSceneState, editorCameraAngle, editorCameraCenter, editorHoverCellId, editorHoverPreview, editorSelectedCellId, playtestSnapshot, sceneLayout, showDagValidator, tileset, overlayOpen, activeSession])
+  }, [activeTab, currentSceneState, editorCameraAngle, editorCameraCenter, editorHoverCellId, editorHoverPreview, editorSelectedCellId, playtestSnapshot, sceneLayout, showDagValidator, tileset, overlayOpen, activeSession, stepModeEnabled])
 
   useEffect(() => {
     if (!activeSession || overlayOpen || reducedMotion() || !tileset || stepModeEnabled ||
         currentSceneState.levelComplete || currentSceneState.playerDead) return
     const id = window.setInterval(() => {
-      if (!document.hidden && !transitionRef.current && !reducedMotion()) drawRef.current?.()
+      if (!document.hidden && !transitionRef.current && !effects.current.length && !reducedMotion()) drawRef.current?.()
     }, 125)
     return () => window.clearInterval(id)
   }, [activeSession, overlayOpen, stepModeEnabled, tileset, currentSceneState.levelComplete, currentSceneState.playerDead])
@@ -2234,6 +2257,7 @@ export default function Grid45App() {
       ) : null}
       {showPlayEndOverlay ? (
         <div className={`grid45EndOverlay${playSnapshot.playerDead ? ' grid45EndOverlayLose' : ''}`}>
+          <ResultPose tileset={tileset} won={playSnapshot.levelComplete} />
           <div className="grid45EndTitle">{endTitle}</div>
           <div className="grid45EndCopy">Press Space or Enter to play again on this same map.</div>
           <div className="grid45EndActions">
@@ -2252,6 +2276,7 @@ export default function Grid45App() {
       ) : null}
       {showPlaytestEndOverlay ? (
         <div className={`grid45EndOverlay${playtestSnapshot?.playerDead ? ' grid45EndOverlayLose' : ''}`}>
+          <ResultPose tileset={tileset} won={!!playtestSnapshot?.levelComplete} />
           <div className="grid45EndTitle">{playtestEndTitle}</div>
           <div className="grid45EndCopy">Press Space or Enter to play again on this same test map.</div>
           <div className="grid45EndActions">
@@ -2318,6 +2343,7 @@ export default function Grid45App() {
           </div>
           <div className="levelChoices">
             <button type="button" className="grid45Button" onClick={() => openLesson(lesson)}>Lesson 1</button>
+            <button type="button" className="grid45Button" onClick={() => openLesson(workshop)}>Workshop</button>
           </div>
           <p className="levelGoal">{chipsRemaining ? `Collect ${chipsRemaining} more chip${chipsRemaining === 1 ? '' : 's'}` :
             playSnapshot.socketCleared ? 'Find the blue exit' : 'Open the socket'}</p>
@@ -2744,7 +2770,7 @@ export default function Grid45App() {
                       assignEditorTool('right', item.tool)
                     }}
                   >
-                    {paletteIcons[item.tool] ? <img className="grid45PaletteIcon" src={paletteIcons[item.tool]} alt="" /> : null}
+                    {paletteIcons[item.tool] ? <img className="grid45PaletteIcon" src={paletteIcons[item.tool]} alt="" /> : <span>{item.label}</span>}
                     <span className="grid45PaletteAssignments">
                       {editorLeftTool === item.tool ? <span className="grid45PaletteBadge">L</span> : null}
                       {editorRightTool === item.tool ? <span className="grid45PaletteBadge grid45PaletteBadgeAlt">R</span> : null}
