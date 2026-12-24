@@ -3,7 +3,7 @@ import type { CellKind, CellFeature, Direction, MonsterKind } from '../../domain
 import { at, line } from './drawing'
 import { creature } from './creatures'
 import { robot } from './robot'
-import { featureArt } from './objects'
+import { drawFeature, featureArt } from './objects'
 import { drawHazard, drawStone } from './terrain'
 
 type Icon = CellKind | CellFeature | MonsterKind | 'start' | 'won' | 'lost'
@@ -20,6 +20,12 @@ export function artIcon(tool: Icon, facing: Direction = 'north', progress = 0) {
   const ctx = canvas.getContext('2d')
   if (!ctx) return ''
   const center = { x: 56, y: 56, diameter: 100, trim: 1, fine: 1 }
+  const tileIcon = () => {
+    const path = new Path2D()
+    path.roundRect(5, 5, 102, 102, 10)
+    const corners = [{ x: 5, y: 5 }, { x: 107, y: 5 }, { x: 107, y: 107 }, { x: 5, y: 107 }]
+    return { ...center, path, corners }
+  }
   switch (tool) {
     case 'start': case 'won': case 'lost':
       at(ctx, center, tool === 'start' ? 100 : 87, 0, () => robot(ctx, {
@@ -29,12 +35,12 @@ export function artIcon(tool: Icon, facing: Direction = 'north', progress = 0) {
     case 'ant': case 'teeth': case 'glider': case 'pink-ball': case 'fireball': case 'tank': case 'dirt-block':
       at(ctx, center, 104, directions.indexOf(facing) * Math.PI / 2, () => creature(ctx, tool, center, 0))
       break
+    case 'socket': case 'door-red': case 'door-green': case 'door-yellow': case 'door-blue':
+      drawFeature(ctx, tileIcon(), tool, 0)
+      break
     case 'wall': case 'floor': case 'popup-wall': case 'toggle-floor': case 'toggle-wall':
     case 'fire': case 'water': case 'dirt': case 'gravel': case 'void': {
-      const path = new Path2D()
-      path.roundRect(5, 5, 102, 102, 10)
-      const corners = [{ x: 5, y: 5 }, { x: 107, y: 5 }, { x: 107, y: 107 }, { x: 5, y: 107 }]
-      const tile = { ...center, path, corners }
+      const tile = tileIcon()
       drawStone(ctx, tile, tool, 1)
       if (tool === 'water' || tool === 'fire') drawHazard(ctx, tile, tool, 1, 0)
       break

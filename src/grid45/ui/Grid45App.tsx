@@ -1,4 +1,5 @@
 import { SoundSettings } from './SoundSettings'
+import { chapters, clockwork, readClears, saveClears } from '../application/clockwork'
 import workshop from '../../../levels/workshop.json?raw'
 import lesson from '../../../levels/lesson_1.json?raw'
 import { progressAt, reducedMotion } from './scenePlayback'
@@ -6,6 +7,7 @@ import type { GameEvent } from '../domain/gameEvents'
 import { forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { createGrid45Session, type Grid45Session } from '../application/createGrid45Session'
 import { renderGrid45Scene, resizeCanvasToDisplaySize, pickGrid45CellAtPoint, type Grid45DiskFrame, type Grid45RenderOptions } from '../adapters/canvasRenderer'
+import { finishMotions, tickMs, trackActors, type ActorMotion } from '../adapters/actorMotion'
 import { createIntervalClock } from '../adapters/intervalClock'
 import { attachKeyboardIntent, isInteractiveKeyboardTarget } from '../adapters/keyboardIntent'
 import { artIcon } from '../adapters/art/icons'
@@ -52,7 +54,6 @@ const EDITOR_DRAG_PAN_SCALE = 1.08
 const DOUBLE_MIDDLE_CLICK_MS = 320
 const DOUBLE_MIDDLE_CLICK_DISTANCE = 8
 const RENDER_SAFE_MARGIN = 20
-const MOVE_MS = 100
 
 const keyLabels: Record<KeyColor, string> = {
   blue: 'B',
@@ -198,7 +199,7 @@ function parseSeedInput(seedInput: string): number | undefined {
 
 function createSession(): Grid45Session {
   return createGrid45Session({
-    clock: createIntervalClock(10),
+    clock: createIntervalClock(1000 / tickMs),
     seedPort: {
       nextSeed,
     },
@@ -213,7 +214,7 @@ function createSession(): Grid45Session {
 
 function createPlaytestSession(world: MazeWorld): Grid45Session {
   return createGrid45Session({
-    clock: createIntervalClock(10),
+    clock: createIntervalClock(1000 / tickMs),
     seedPort: {
       nextSeed,
     },
@@ -707,7 +708,7 @@ export default function Grid45App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const terrainRef = useRef<HTMLCanvasElement | null>(null)
   const drawRef = useRef<(() => void) | null>(null)
-  const playAgainButtonRef = useRef<HTMLButtonElement | null>(null)
+  const playEndActionRef = useRef<HTMLButtonElement | null>(null)
   const playtestAgainButtonRef = useRef<HTMLButtonElement | null>(null)
   const editorFileInputRef = useRef<HTMLInputElement | null>(null)
   const navRef = useRef<HTMLDivElement | null>(null)
@@ -723,6 +724,8 @@ export default function Grid45App() {
     y: 0,
     cellId: null,
   })
+  const actorMotions = useRef(new Map<number, ActorMotion>())
+  const stepTime = useRef(0)
   const transitionRef = useRef<Grid45RenderOptions['transition']>()
   const presentation = useRef<{ state: GameState; events: GameEvent[] } | null>(null)
   const effects = useRef<{ event: GameEvent; start: number }[]>([])
@@ -732,6 +735,9 @@ export default function Grid45App() {
   const editorWorldRef = useRef<MazeWorld | null>(null)
   const editorSelectedCellIdRef = useRef<number | null>(null)
   const [playSession] = useState(createSession)
+  const [cleared, setCleared] = useState(readClears)
+  const [selectedLevel, setSelectedLevel] = useState(() => clockwork.find(level => !cleared.has(level.number))?.number ?? 1)
+  const [activeLevel, setActiveLevel] = useState<number | null>(null)
   const [playSnapshot, setPlaySnapshot] = useState<GameState>(() => playSession.getSnapshot())
   const [playtestSession, setPlaytestSession] = useState<Grid45Session | null>(null)
   const [playtestSnapshot, setPlaytestSnapshot] = useState<GameState | null>(null)
@@ -781,6 +787,7 @@ export default function Grid45App() {
     if (generation && !generationDialog.current?.open) generationDialog.current?.showModal()
   }, [generation])
   const overlayOpen = !!generation || drawerOpen || helpOpen || editorLevelOpen || editorHintOpen || editorBlankOpen
+  const nextLevel = playSnapshot.levelComplete && activeLevel !== null ? clockwork[activeLevel] : undefined
   const endTitle = playSnapshot.levelComplete ? 'You Win!' : 'You Died!'
   const playtestEndTitle = playtestSnapshot?.levelComplete ? 'You Win!' : 'You Lose!'
   const editorPreviewState = useMemo(() => createInitialGameState(editorWorld), [editorWorld])
@@ -1168,6 +1175,7 @@ export default function Grid45App() {
     if (activeSession && !overlayOpen && !reducedMotion()) {
       const now = performance.now()
       if (!stepModeEnabled) options.elapsedMs = now
+      options.actors = { motions: actorMotions.current, now, time: stepModeEnabled ? stepTime.current : now }
       options.effects = effects.current.map(({ event, start }) => ({ event, age: now - start }))
     }
     if (activeTab === 'play') return options
@@ -1195,6 +1203,7 @@ export default function Grid45App() {
         ? inventoryOrbitGroups(playtestInventoryKeys, playtestInventoryBoots, playtestInventoryChips)
         : []
   const orbitFrame = orbitSnapshot ? sceneLayout.frame : null
+  const resultPosition = orbitFrame ? { left: orbitFrame.centerX, top: orbitFrame.centerY } : undefined
 
   useEffect(() => {
     editorWorldRef.current = editorWorld
@@ -1225,33 +1234,40 @@ export default function Grid45App() {
     if (!fromState || !batch || batch.state !== currentSceneState || reducedMotion() ||
         fromState.world !== currentSceneState.world || fromState.tick >= currentSceneState.tick) {
       effects.current = []
+      actorMotions.current.clear()
+      stepTime.current = currentSceneState.tick * tickMs
       return
     }
 
     const start = performance.now()
-    const travel = batch.events.some(event => event.type === 'move' || event.type === 'push')
-    effects.current = effects.current.filter(effect => start - effect.start < 330 && effect.event.type !== 'push')
+    const motions = actorMotions.current
+    trackActors(motions, fromState.monsters, currentSceneState.monsters, batch.events, start, stepModeEnabled)
+    const travel = fromState.playerCellId !== currentSceneState.playerCellId
+    effects.current = effects.current.filter(effect => start - effect.start < 330)
     for (const event of batch.events) {
-      if (['pickup', 'door', 'socket', 'switch', 'push', 'splash', 'blast'].includes(event.type)) {
+      if (['pickup', 'door', 'socket', 'switch', 'splash', 'blast'].includes(event.type)) {
         effects.current.push({ event, start })
       }
     }
-    if (!travel && !effects.current.length) return
+    if (!travel && !effects.current.length && !motions.size) return
+    stepTime.current = fromState.tick * tickMs
     if (travel) transitionRef.current = { fromState, progress: 0 }
     let frameId = 0
     const step = (now: number) => {
-      const progress = progressAt(now, start, MOVE_MS)
+      const progress = progressAt(now, start, tickMs)
+      stepTime.current = (fromState.tick + (currentSceneState.tick - fromState.tick) * progress) * tickMs
+      finishMotions(motions, now)
       transitionRef.current = travel && progress < 1 ? { fromState, progress } : undefined
       effects.current = effects.current.filter(effect => now - effect.start < 330)
       drawRef.current?.()
-      if (transitionRef.current || effects.current.length) frameId = window.requestAnimationFrame(step)
+      if (transitionRef.current || effects.current.length || motions.size) frameId = window.requestAnimationFrame(step)
     }
     frameId = window.requestAnimationFrame(step)
     return () => {
       window.cancelAnimationFrame(frameId)
       transitionRef.current = undefined
     }
-  }, [currentSceneState, activeSession])
+  }, [currentSceneState, activeSession, stepModeEnabled])
 
   useEffect(() => {
     setEditorHoverPreview(null)
@@ -1581,15 +1597,22 @@ export default function Grid45App() {
     if (!activeSession || overlayOpen || reducedMotion() || stepModeEnabled ||
         currentSceneState.levelComplete || currentSceneState.playerDead) return
     const id = window.setInterval(() => {
-      if (!document.hidden && !transitionRef.current && !effects.current.length && !reducedMotion()) drawRef.current?.()
+      if (!document.hidden && !transitionRef.current && !actorMotions.current.size && !effects.current.length && !reducedMotion()) drawRef.current?.()
     }, 60)
     return () => window.clearInterval(id)
   }, [activeSession, overlayOpen, stepModeEnabled, currentSceneState.levelComplete, currentSceneState.playerDead])
 
   useEffect(() => {
+    if (!playSnapshot.levelComplete || activeLevel === null || cleared.has(activeLevel)) return
+    const updated = new Set(cleared).add(activeLevel)
+    saveClears(updated)
+    setCleared(updated)
+  }, [playSnapshot.levelComplete, activeLevel, cleared])
+
+  useEffect(() => {
     if (!showPlayEndOverlay || overlayOpen) return
 
-    playAgainButtonRef.current?.focus()
+    playEndActionRef.current?.focus()
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (usesNativeControl(event)) return
@@ -1597,7 +1620,7 @@ export default function Grid45App() {
       const isEnter = event.code === 'Enter' || event.key === 'Enter'
       if (!isSpace && !isEnter) return
       event.preventDefault()
-      playSession.restart()
+      playEndActionRef.current?.click()
     }
 
     window.addEventListener('keydown', onKeyDown, { passive: false })
@@ -1672,9 +1695,18 @@ export default function Grid45App() {
     }
   }, [activeTab, playtestSession, editorIntent, editorRotateIntent, editorWorld])
 
-  const openLesson = (source: string) => {
+  const openLevel = (source: string, level: number | null = null) => {
+    setActiveLevel(level)
+    if (level !== null) setSelectedLevel(level)
     setDrawerOpen(false)
     playSession.loadWorld(loadMazeWorldFromJson(source))
+    canvasRef.current?.focus({ preventScroll: true })
+  }
+
+  const restartLevel = () => {
+    playSession.restart()
+    setDrawerOpen(false)
+    canvasRef.current?.focus({ preventScroll: true })
   }
 
   const generateMap = (options: GenerationOptions, load: (world: MazeWorld) => void) => {
@@ -1690,6 +1722,7 @@ export default function Grid45App() {
     generateMap({
       seed: parseSeedInput(seedInput) ?? nextSeed(), size: worldSize, antCount, pinkBallCount, teethCount, tankCount,
     }, world => {
+      setActiveLevel(null)
       playSession.loadWorld(world)
       setSeedInput('')
     })
@@ -2163,6 +2196,8 @@ export default function Grid45App() {
       ) : null}
       <canvas
         ref={canvasRef}
+        tabIndex={-1}
+        aria-label="Game board"
         className="grid45Canvas"
         onPointerDown={handleEditorPointer}
         onPointerMove={handleEditorPointer}
@@ -2211,26 +2246,31 @@ export default function Grid45App() {
         </div>
       ) : null}
       {showPlayEndOverlay ? (
-        <div className={`grid45EndOverlay${playSnapshot.playerDead ? ' grid45EndOverlayLose' : ''}`}>
+        <div style={resultPosition} className={`grid45EndOverlay${playSnapshot.playerDead ? ' grid45EndOverlayLose' : ''}`}>
           <ResultPose won={playSnapshot.levelComplete} />
           <div className="grid45EndTitle">{endTitle}</div>
-          <div className="grid45EndCopy">Press Space or Enter to play again on this same map.</div>
+          <div className="grid45EndCopy">
+            {nextLevel ? `Up next · ${nextLevel.title}` :
+              activeLevel && playSnapshot.levelComplete ? `Clockwork Isles · ${cleared.size} / ${clockwork.length} complete` :
+                'Press Space or Enter to play again on this same map.'}
+          </div>
           <div className="grid45EndActions">
-            <button ref={playAgainButtonRef} className="grid45Button grid45ButtonPrimary" type="button" onClick={() => { playSession.restart(); setDrawerOpen(false) }}>
+            {nextLevel && (
+              <button ref={playEndActionRef} className="grid45Button grid45ButtonPrimary" type="button"
+                onClick={() => openLevel(nextLevel.source, nextLevel.number)}>Next level</button>
+            )}
+            <button ref={nextLevel ? null : playEndActionRef} className={nextLevel ? 'grid45Button' : 'grid45Button grid45ButtonPrimary'}
+              type="button" onClick={restartLevel}>
               Play Again
             </button>
-            <button
-              className="grid45Button"
-              type="button"
-              onClick={generateNewMap}
-            >
-              Play Another
-            </button>
+            {activeLevel === null && (
+              <button className="grid45Button" type="button" onClick={generateNewMap}>Play Another</button>
+            )}
           </div>
         </div>
       ) : null}
       {showPlaytestEndOverlay ? (
-        <div className={`grid45EndOverlay${playtestSnapshot?.playerDead ? ' grid45EndOverlayLose' : ''}`}>
+        <div style={resultPosition} className={`grid45EndOverlay${playtestSnapshot?.playerDead ? ' grid45EndOverlayLose' : ''}`}>
           <ResultPose won={!!playtestSnapshot?.levelComplete} />
           <div className="grid45EndTitle">{playtestEndTitle}</div>
           <div className="grid45EndCopy">Press Space or Enter to play again on this same test map.</div>
@@ -2300,14 +2340,39 @@ export default function Grid45App() {
       {activeTab === 'play' ? (
         <div ref={hudRef} className="grid45Hud">
           <div className="levelHeading">
-            <span className="grid45Eyebrow">Hyperbolic maze</span>
+            <span className="grid45Eyebrow">
+              {activeLevel ? `Level ${activeLevel} · ${chapters[Math.floor((activeLevel - 1) / 5)]}` : 'Hyperbolic maze'}
+            </span>
             <strong>{playSnapshot.world.title}</strong>
           </div>
           <div className="levelChoices">
-            <button type="button" className="grid45Button" onClick={() => openLesson(lesson)}>Lesson 1</button>
-            <button type="button" className="grid45Button" onClick={() => openLesson(workshop)}>Workshop</button>
+            <button type="button" className="grid45Button" onClick={() => openLevel(lesson)}>Lesson 1</button>
+            <button type="button" className="grid45Button" onClick={() => openLevel(workshop)}>Workshop</button>
           </div>
-          <p className="levelGoal">{chipsRemaining ? `Collect ${chipsRemaining} more chip${chipsRemaining === 1 ? '' : 's'}` :
+          <section className="campaign">
+            <div className="campaignProgress">
+              <strong>Clockwork Isles</strong><span>{cleared.size} / {clockwork.length} cleared</span>
+            </div>
+            <div className="campaignMeter" aria-hidden="true">
+              {clockwork.map(level => <i key={level.number} className={cleared.has(level.number) ? 'cleared' : ''} />)}
+            </div>
+            <div className="campaignControls">
+              <select aria-label="Campaign level" value={selectedLevel} onChange={e => setSelectedLevel(Number(e.target.value))}>
+                {chapters.map((chapter, i) => (
+                  <optgroup label={chapter} key={chapter}>
+                    {clockwork.slice(5 * i, 5 * (i + 1)).map(level => (
+                      <option value={level.number} key={level.number}>
+                        {cleared.has(level.number) ? '✓ ' : ''}{String(level.number).padStart(2, '0')} · {level.title}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+              <button type="button" className="grid45Button grid45ButtonPrimary"
+                onClick={() => openLevel(clockwork[selectedLevel - 1].source, selectedLevel)}>Play level</button>
+            </div>
+          </section>
+          <p className="levelGoal">{playSnapshot.levelComplete ? 'Level complete' : chipsRemaining ? `Collect ${chipsRemaining} more chip${chipsRemaining === 1 ? '' : 's'}` :
             playSnapshot.socketCleared ? 'Find the blue exit' : 'Open the socket'}</p>
           <p className="controlHint">{stepModeEnabled ? 'Arrows move · Space waits · Z undoes' : 'Move with arrows or WASD'}</p>
           <div className="grid45StatList">
@@ -2337,7 +2402,7 @@ export default function Grid45App() {
             <span>Step Mode</span>
           </label>
           <div className="grid45Controls">
-            <button className="grid45Button" onClick={() => { playSession.restart(); setDrawerOpen(false) }}>
+            <button className="grid45Button" onClick={restartLevel}>
               Restart Map
             </button>
           </div>

@@ -34,7 +34,7 @@ function bow(ctx: Pen, color: KeyColor, size: number, hole: boolean) {
       shape(ctx, form, fill, ink, 7)
       at(ctx, { x: 0, y: 0 }, 83, 0, () =>
         shape(ctx, form, undefined, wash(ctx, -46, 46, '#ffffe8', '#ffffef9c', '#36162261'), 4))
-      if (hole) at(ctx, { x: 0, y: color === 'red' ? 6 : 0 }, 42, 0, () => shape(ctx, form, ink, pale, 4))
+      if (hole) at(ctx, { x: 0, y: color === 'red' ? 6 : 0 }, 42, 0, () => shape(ctx, form, ink, gems[color][0], 4))
     }
   })
 }
@@ -72,9 +72,10 @@ function chip(ctx: Pen, lens: Lens, time: number, socket: boolean) {
 
 function key(ctx: Pen, color: KeyColor, lens: Lens, time: number) {
   ctx.rotate(-.62)
-  const metal = plane(ctx, 15, 3, 12, '#ffef9e', '#f4a634', '#bb5619')
+  const [shine, enamel, shade] = gems[color]
+  const metal = plane(ctx, 15, 3, 16, enamel, enamel, shade)
   shape(ctx, shaft, metal, ink, 4)
-  line(ctx, -4, -2.5, 45, -2.5, '#fff6c0', 2)
+  line(ctx, -4, -2.5, 45, -2.5, shine, 2)
   box(ctx, 1, -11, 9, 22, 2.5, jewel(ctx, color, 10), ink, 2.2)
   at(ctx, { x: -22, y: 0 }, 100, .62, () => {
     bow(ctx, color, 57, true)
@@ -102,27 +103,28 @@ function lock(ctx: Pen, color: KeyColor, lens: Lens) {
   })
 }
 
-function gate(ctx: Pen, stone: Stone, color: KeyColor) {
+function gate(ctx: Pen, stone: Stone, color: KeyColor | 'socket') {
+  const palette = color === 'socket' ? ['#ebffff', '#79cace', '#47647e'] as const : gems[color]
   const { path, corners, diameter } = stone
-  ctx.fillStyle = gems[color][2]
+  ctx.fillStyle = palette[2]
   ctx.fill(path)
   if (diameter < 6) return
   ctx.save()
   ctx.globalAlpha *= fade(6, 15, diameter)
   ctx.clip(path)
-  ctx.fillStyle = plane(ctx, stone.x, stone.y, diameter * .7, gems[color][2], '#122039', '#060d21')
+  ctx.fillStyle = plane(ctx, stone.x, stone.y, diameter * .7, palette[2], '#122039', '#060d21')
   ctx.fill(path)
   ctx.lineWidth = diameter * .16
-  ctx.strokeStyle = plane(ctx, stone.x, stone.y, diameter * .56, ...gems[color])
+  ctx.strokeStyle = plane(ctx, stone.x, stone.y, diameter * .56, ...palette)
   ctx.stroke(path)
   ctx.lineWidth = diameter * .075
   ctx.strokeStyle = ink
   ctx.stroke(path)
-  const enamel = plane(ctx, stone.x, stone.y, diameter * .85, ...gems[color])
+  const enamel = plane(ctx, stone.x, stone.y, diameter * .85, ...palette)
   for (const corner of corners) {
     line(ctx, corner.x, corner.y, stone.x, stone.y, ink, diameter * .165)
     line(ctx, corner.x, corner.y, stone.x, stone.y, enamel, diameter * .095)
-    line(ctx, corner.x, corner.y, stone.x, stone.y, gems[color][0], diameter * .023)
+    line(ctx, corner.x, corner.y, stone.x, stone.y, palette[0], diameter * .023)
   }
   ctx.restore()
 }
@@ -236,23 +238,25 @@ function signal(ctx: Pen, feature: CellFeature) {
   } else if (feature === 'chip') {
     box(ctx, -40, -40, 80, 80, 9, wash(ctx, -40, 40, '#fff099', '#ffc229'), ink, 12)
     line(ctx, -17, -18, 14, -18, pale, 9)
-  } else if (feature === 'exit' || feature === 'socket') {
-    circle(ctx, 0, 0, 47, feature === 'exit' ? '#1385ff' : ink, ink, 7)
+  } else if (feature === 'socket') {
+    box(ctx, -39, -39, 78, 78, 9, ink, '#c4ece9', 12)
+  } else if (feature === 'exit') {
+    circle(ctx, 0, 0, 47, '#1385ff', ink, 7)
     circle(ctx, 0, 0, 31, undefined, '#a0faff', 10)
-    if (feature === 'exit') star(ctx, 0, 0, 25, '#fff')
+    star(ctx, 0, 0, 25, '#fff')
   } else {
     featureArt(ctx, feature, { diameter: 10, fine: 0, trim: 0 }, 0)
   }
 }
 
 export function drawFeature(ctx: Pen, spot: Stone, feature: CellFeature, time: number, release = 0) {
-  const door = doorColorFromFeature(feature)
+  const barrier = feature === 'socket' ? 'socket' : doorColorFromFeature(feature)
   const turn = fade(.04, .8, release)
-  if (door) layer(ctx, 1 - turn, () => gate(ctx, spot, door))
+  if (barrier) layer(ctx, 1 - turn, () => gate(ctx, spot, barrier))
   const keyColor = keyColorFromFeature(feature)
   const pickup = !!keyColor || ['chip', 'flippers', 'fire-boots'].includes(feature)
-  const size = Math.max(door || feature === 'exit' ? 8 : 5.5,
-    spot.diameter * (door ? .84 : feature === 'exit' ? .94 : feature === 'chip' ? .54 : .69))
+  const size = Math.max(barrier || feature === 'exit' ? 8 : 5.5,
+    spot.diameter * (barrier ? .84 : feature === 'exit' ? .94 : feature === 'chip' ? .54 : .69))
   const ms = time && spot.trim > 0 ? time : 0
   const lift = pickup ? size * turn * .38 : 0
   const hover = ms && pickup ? Math.sin(ms * .003 + spot.x * .001) * size * .029 * spot.trim : 0
@@ -277,7 +281,7 @@ export function drawFeature(ctx: Pen, spot: Stone, feature: CellFeature, time: n
   }
   // Keep the item at its world position during the approach. Let its
   // lock turn or its pickup lift into the event burst before it leaves.
-  const angle = door || feature === 'socket' ? turn * tau / 4 : 0
+  const angle = barrier ? turn * tau / 4 : 0
   at(ctx, { x: spot.x, y: spot.y + hover - lift }, size * (1 - turn * turn), angle, () => {
     const weight = fade(10, 19, size)
     // Keep an opaque silhouette underneath during the handoff.

@@ -48,12 +48,12 @@ function beetle(ctx: Pen, jaws: boolean, time: number, lens: Lens) {
   }
 }
 
-function tank(ctx: Pen, time: number, lens: Lens) {
+function tank(ctx: Pen, stride: number, lens: Lens) {
   const paint = wash(ctx, -30, 36, '#a6e9ff', '#3976ba', '#243878')
   for (const x of [-28, 28]) {
     box(ctx, x - 12, -35, 24, 76, 7, '#162637', ink, 4)
     for (let j = 0; j < 7; j++) {
-      const y = -32 + j * 9 + (time * .04) % 9
+      const y = -32 + j * 9 + (stride * 45) % 9
       box(ctx, x - 9, y, 18, 5.5, 1, plane(ctx, x, y + 3, 8, '#bdd5e4', '#516885'), ink, 1.4)
     }
   }
@@ -121,7 +121,8 @@ function orb(ctx: Pen, fire: boolean, time: number) {
   shape(ctx, 'M0 -38 L18 -8 0 -14 -18 -8Z', '#fffdec', ink, 3.6)
 }
 
-export function drawActor(ctx: Pen, spot: Place, kind: MonsterKind, angle: number, time: number) {
+export function drawActor(ctx: Pen, spot: Place, kind: MonsterKind, angle: number, time: number, stride: number) {
+  const lift = Math.sin(stride * Math.PI)
   const size = Math.max(8, spot.diameter * (kind === 'dirt-block' ? .94 : .68))
   layer(ctx, fade(12, 24, size), () => {
     if (kind === 'dirt-block' || kind === 'tank') {
@@ -129,15 +130,17 @@ export function drawActor(ctx: Pen, spot: Place, kind: MonsterKind, angle: numbe
       at(ctx, shadowPoint(spot, size * .13), size, angle, () =>
         box(ctx, -extent, -extent, 2 * extent, 2 * extent, 7, '#07172950', '#07172926', 3))
     } else if (kind === 'glider') {
-      layer(ctx, .23, () => at(ctx, shadowPoint(spot, size * .29), size, angle, () => glider(ctx, time, true)))
+      layer(ctx, .23, () => at(ctx, shadowPoint(spot, size * (.29 + .07 * lift)), size, angle, () => glider(ctx, time, true)))
     } else {
-      shadow(ctx, spot, size, kind === 'fireball' ? .26 : .17, .39, .33)
+      const height = kind === 'fireball' ? .26 : kind === 'pink-ball' ? .17 + .1 * lift : .17
+      shadow(ctx, spot, size, height, .39, .33)
     }
   })
-  at(ctx, spot, size, angle, () => creature(ctx, kind, spot, time))
+  const bounce = kind === 'pink-ball' ? .075 : kind === 'glider' ? .035 : 0
+  at(ctx, spot, size * (1 + bounce * lift), angle, () => creature(ctx, kind, spot, time, stride))
 }
 
-export function creature(ctx: Pen, kind: MonsterKind, spot: Lens, time: number) {
+export function creature(ctx: Pen, kind: MonsterKind, spot: Lens, time: number, stride = 0) {
   const weight = fade(10, 29, spot.diameter)
   layer(ctx, 1 - weight ** 3, () => {
     if (kind === 'dirt-block') box(ctx, -41, -41, 82, 82, 6, wash(ctx, -41, 41, '#ffbd7f', colors[kind]), ink, 9)
@@ -147,7 +150,7 @@ export function creature(ctx: Pen, kind: MonsterKind, spot: Lens, time: number) 
     switch (kind) {
       case 'dirt-block': return block(ctx, spot)
       case 'ant': case 'teeth': return beetle(ctx, kind === 'teeth', time, spot)
-      case 'tank': return tank(ctx, time, spot)
+      case 'tank': return tank(ctx, stride, spot)
       case 'glider': return glider(ctx, time)
       case 'fireball': case 'pink-ball': return orb(ctx, kind === 'fireball', time)
     }

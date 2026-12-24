@@ -8,7 +8,8 @@ import { directions } from '../domain/directions'
 import { currentCellKind, doorColorFromFeature, keyColorFromFeature } from '../domain/model'
 import { depth, drawStone, drawHazard, rim, sky, wallShadows, type Stone } from './art/terrain'
 import { at, oval, shadow, tau } from './art/drawing'
-import { diskLens, onGeodesic } from './art/lens'
+import type { ActorMotion } from './actorMotion'
+import { diskLens, fade, onGeodesic } from './art/lens'
 import { drawFeature } from './art/objects'
 import { robot } from './art/robot'
 import { drawActor } from './art/creatures'
@@ -22,6 +23,7 @@ type ProjectedCell = {
 
 export type Grid45RenderOptions = {
   elapsedMs?: number
+  actors?: { motions: ReadonlyMap<number, ActorMotion>; now: number; time: number }
   effects?: { event: GameEvent; age: number }[]
   cameraCellId?: number
   cameraCenter?: Vec2
@@ -460,24 +462,31 @@ export function renderGrid45Scene(
     }
   }
 
-  const previousMonsterById = transition ? new Map(transition.fromState.monsters.map((monster) => [monster.id, monster])) : new Map<number, MonsterState>()
-
+  const animation = options?.actors
   const actors = [...state.monsters]
-  // A block disappearing in water still travels to the splash cell.
-  if (transition) {
-    for (const { event } of options?.effects ?? []) {
-      if (event.type !== 'push' || event.actor === 'player' || actors.some(actor => actor.id === event.actor)) continue
-      const prior = previousMonsterById.get(event.actor)
-      if (prior) actors.push({ ...prior, cellId: event.cellId })
-    }
+  for (const motion of animation?.motions.values() ?? []) {
+    if (motion.leaving) actors.push(motion.to)
   }
   for (const monster of actors) {
-    const prior = previousMonsterById.get(monster.id)
-    if (!stones.has(monster.cellId) && (!prior || !stones.has(prior.cellId))) continue
-    const center = entityCenter(state, monster.cellId, transition, prior?.cellId)
+    const motion = animation?.motions.get(monster.id)
+    if (!stones.has(monster.cellId) && (!motion || !stones.has(motion.from.cellId))) continue
+    let center = state.world.cells[monster.cellId].center
+    let angle = monster.kind === 'dirt-block' ? 0 : monsterHeading(monster, state.world, cameraCenter, cameraAngle)
+    let stride = 0
+    if (motion && animation) {
+      const progress = Math.min(1, Math.max(0, (animation.now - motion.start) / motion.duration))
+      if (motion.from.cellId !== monster.cellId) {
+        center = onGeodesic(state.world.cells[motion.from.cellId].center, center, progress)
+        stride = progress
+      }
+      if (monster.kind !== 'dirt-block') {
+        const initial = monsterHeading(motion.turnFrom, state.world, cameraCenter, cameraAngle)
+        const turn = fade(motion.turnStart, motion.start + motion.duration, animation.now)
+        angle = lerpAngle(initial, angle, turn)
+      }
+    }
     const spot = place(center, cameraCenter, cameraAngle, projection)
-    const angle = monster.kind === 'dirt-block' ? 0 : monsterHeading(monster, state.world, cameraCenter, cameraAngle)
-    drawActor(ctx, spot, monster.kind, angle, time + monster.id * 69)
+    drawActor(ctx, spot, monster.kind, angle, (animation?.time ?? time) + monster.id * 69, stride)
   }
 
   const highlight = stones.get(options?.highlightCellId ?? -1)

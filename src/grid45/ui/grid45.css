@@ -266,6 +266,9 @@ body {
 }
 
 .grid45EndOverlay {
+  box-sizing: border-box;
+  max-height: calc(100% - 24px);
+  overflow: auto;
   position: absolute;
   top: 50%;
   left: 50%;
@@ -1427,6 +1430,26 @@ body {
 .levelHeading strong { display: block; font-size: 25px; letter-spacing: -0.7px; margin: 2px 0 12px; }
 .levelChoices { display: flex; gap: 8px; }
 .levelChoices button { flex: 1; padding: 7px; }
+.campaign { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
+.campaignProgress { display: flex; align-items: baseline; justify-content: space-between; }
+.campaignProgress span { color: var(--mint); font-size: 13px; font-variant-numeric: tabular-nums; }
+.campaignMeter { display: flex; gap: 3px; margin: 8px 0 10px; }
+.campaignMeter i { flex: 1; background: #34516c; height: 5px; border-radius: 2px; }
+.campaignMeter i:nth-child(5n+6) { margin-left: 4px; }
+.campaignMeter i.cleared { background: var(--mint); }
+.campaignControls { display: flex; gap: 8px; }
+.campaignControls select {
+  min-width: 0;
+  flex: 1;
+  font: inherit;
+  font-size: 14px;
+  padding: 6px;
+  color: #e0edff;
+  background: #10273e;
+  border: 1px solid #486680;
+  border-radius: 8px;
+}
+.campaignControls button { padding: 8px; }
 .levelGoal { color: #ffda72; margin: 16px 0 2px; font-weight: 700; }
 .controlHint { margin: 2px 0 12px; font-size: 13px; color: #bed0ec; }
 .grid45Hud .grid45StatList { padding-top: 10px; border-top: 1px solid var(--line); }

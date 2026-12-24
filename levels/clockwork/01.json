@@ -1,0 +1,28 @@
+{
+  "format": "hypercc-level",
+  "formatVersion": 2,
+  "title": "First Light",
+  "author": "HyperCC",
+  "hint": "Pick up both gold chips. The steel socket leads to the blue exit.",
+  "seed": 45001,
+  "startCellId": 0,
+  "cells": [
+    [3,2,5,1,{"feature":"hint"}],
+    [6,0,7,8,{"feature":"chip"}],
+    [9,10,11,0,{"feature":"chip"}],
+    [4,12,0,13,{"feature":"socket"}],
+    [14,15,3,16,{"feature":"exit"}],
+    [0,null,null,null,{"terrain":"wall"}],
+    [null,13,1,null,{"terrain":"wall"}],
+    [1,null,null,null,{"terrain":"wall"}],
+    [null,1,null,null,{"terrain":"wall"}],
+    [null,null,2,12,{"terrain":"wall"}],
+    [null,null,null,2,{"terrain":"wall"}],
+    [2,null,null,null,{"terrain":"wall"}],
+    [null,null,9,3,{"terrain":"wall"}],
+    [null,3,6,null,{"terrain":"wall"}],
+    [null,null,4,null,{"terrain":"wall"}],
+    [null,null,null,4,{"terrain":"wall"}],
+    [null,4,null,null,{"terrain":"wall"}]
+  ]
+}

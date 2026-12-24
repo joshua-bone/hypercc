@@ -6,6 +6,8 @@ December 23, 2026 · [Implementation plan](../../superpowers/plans/2026-12-23-hy
 
 - Lesson 1 starts with ten chips. The two adjacent pickups work separately after undo. The browser replay wins at tick 183 after 92 directional actions, then restarts with ten chips.
 - Workshop has 40 cells. A 21-action replay wins at tick 41 after both equipment pickups, a crate splash, the green switch, two chips and the socket. Going south immediately kills the player. A JSON export and re-import preserves the solution.
+- [Clockwork Isles](../../../levels/clockwork/) contains 20 levels. The [route test](../../../src/grid45/application/clockwork.test.ts) exports and reloads each map, then replays its [inputs](../../../e2e/clockwork-routes.json) in the engine. The letters are compass directions relative to the view and a dot waits one tick. The runs cover all equipment, gates, terrain, switches and creature types.
+- [Browser checks](../../../e2e/clockwork.spec.ts) cover campaign progress, touch play, socket removal, key colors and the position of a moving ball on both sides of its recovery tick.
 - The five generated sizes each passed ten structural checks using seeds 1 through 9 and 42 with default monster counts. This checks the room graph. Monsters can still block a solution.
 
 | Size | Cells | Chip range |
