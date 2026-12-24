@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useLayoutEffect, useRef, useState, type DragEvent as ReactDragEvent, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react'
+import { forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react'
 import { createGrid45Session, type Grid45Session } from '../application/createGrid45Session'
 import { renderGrid45Scene, resizeCanvasToDisplaySize, pickGrid45CellAtPoint, type Grid45DiskFrame, type Grid45RenderOptions } from '../adapters/canvasRenderer'
 import { createIntervalClock } from '../adapters/intervalClock'
@@ -858,7 +858,7 @@ export default function Grid45App() {
   const overlayOpen = helpOpen || editorLevelOpen || editorHintOpen || editorBlankOpen
   const endTitle = playSnapshot.levelComplete ? 'You Win!' : 'You Died!'
   const playtestEndTitle = playtestSnapshot?.levelComplete ? 'You Win!' : 'You Lose!'
-  const editorPreviewState = createInitialGameState(editorWorld)
+  const editorPreviewState = useMemo(() => createInitialGameState(editorWorld), [editorWorld])
   const currentSceneState = activeTab === 'play' ? playSnapshot : playtestSnapshot ?? editorPreviewState
   const hintSnapshot = activeTab === 'play' ? playSnapshot : playtestSnapshot
   const radialHintText =
@@ -1698,10 +1698,6 @@ export default function Grid45App() {
     return () => {
       drawRef.current = null
     }
-  }, [activeTab, currentSceneState, editorCameraAngle, editorCameraCenter, editorHoverCellId, editorHoverPreview, editorSelectedCellId, playtestSnapshot, sceneLayout, showDagValidator, tileset])
-
-  useEffect(() => {
-    drawRef.current?.()
   }, [activeTab, currentSceneState, editorCameraAngle, editorCameraCenter, editorHoverCellId, editorHoverPreview, editorSelectedCellId, playtestSnapshot, sceneLayout, showDagValidator, tileset])
 
   useEffect(() => {

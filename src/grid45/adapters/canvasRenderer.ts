@@ -105,6 +105,21 @@ function toUnitVector(a: Vec2, b: Vec2): Vec2 {
   })
 }
 
+const edgeCache = new WeakMap<Vec2[], Vec2[][]>()
+
+export function terrainDetail(kind: MazeCell['kind'], maxEdgePx: number) {
+  return maxEdgePx < 16 && (kind === 'wall' || kind === 'floor') ? 'fill' : 'texture'
+}
+
+function edgesFor(vertices: Vec2[]) {
+  let edges = edgeCache.get(vertices)
+  if (!edges) {
+    edges = vertices.map((a, i) => geodesicPolyline(a, vertices[(i + 1) % vertices.length], 8))
+    edgeCache.set(vertices, edges)
+  }
+  return edges
+}
+
 function projectCellShape(
   cell: MazeCell,
   playerCenter: MazeCell['center'],
@@ -121,9 +136,7 @@ function projectCellShape(
     }
   })
 
-  const outline = cell.vertices.map((a, side) => {
-    const b = cell.vertices[(side + 1) % cell.vertices.length]
-    const polyline = geodesicPolyline(a, b, 8)
+  const outline = edgesFor(cell.vertices).map((polyline, side) => {
     return polyline.map((point, index) => {
       if (index === 0) return corners[side]
       if (index === polyline.length - 1) return corners[(side + 1) % corners.length]
@@ -515,7 +528,7 @@ function baseFillForCell(kind: MazeCell['kind']): string {
   if (kind === 'fire') return '#cb7650'
   if (kind === 'dirt') return '#8f6c4a'
   if (kind === 'gravel') return '#969389'
-  return '#9c9c9c'
+  return '#474e66'
 }
 
 function featureIsVisible(
@@ -739,8 +752,10 @@ export function resizeCanvasToDisplaySize(
 ): { width: number; height: number } {
   const rect = canvas.getBoundingClientRect()
   const dpr = window.devicePixelRatio || 1
-  canvas.width = Math.max(1, Math.round(rect.width * dpr))
-  canvas.height = Math.max(1, Math.round(rect.height * dpr))
+  const width = Math.max(1, Math.round(rect.width * dpr))
+  const height = Math.max(1, Math.round(rect.height * dpr))
+  if (canvas.width !== width) canvas.width = width
+  if (canvas.height !== height) canvas.height = height
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   return {
     width: rect.width,
@@ -797,10 +812,12 @@ function projectWorldCells(
   })
   const allCells = options?.previewCells ? world.cells.concat(options.previewCells) : world.cells
   for (const previewCellId of previewCellIds) projectedCellIds.add(previewCellId)
+  const seen = new Set<number>()
   const projectedCells = allCells
-    .filter((cell, index, cells) => {
-      if (!projectedCellIds.has(cell.id)) return false
-      return cells.findIndex((candidate) => candidate.id === cell.id) === index
+    .filter((cell) => {
+      if (!projectedCellIds.has(cell.id) || seen.has(cell.id)) return false
+      seen.add(cell.id)
+      return true
     })
     .map((cell) => ({
       cell,
@@ -851,37 +868,22 @@ export function pickGrid45CellAtPoint(
   return bestMatch?.cellId ?? null
 }
 
-export function renderGrid45Scene(
+type Projection = ReturnType<typeof projectWorldCells>
+const backgroundCache = new WeakMap<CanvasRenderingContext2D, {
+  key: unknown[]
+  canvas: HTMLCanvasElement
+  projection: Projection
+}>()
+
+function paintTerrain(
   ctx: CanvasRenderingContext2D,
   state: GameState,
   width: number,
   height: number,
-  tileset?: Grid45Tileset | null,
-  options?: Grid45RenderOptions,
-): void {
-  const transition = transitionForState(state, options)
-  const targetCameraCenter = options?.cameraCenter ?? state.world.cells[options?.cameraCellId ?? state.playerCellId].center
-  const targetCameraAngle = options?.cameraAngle ?? state.cameraAngle
-  const cameraCenter =
-    transition && options?.cameraCenter === undefined
-      ? lerpVec2(
-          transition.fromState.world.cells[options?.cameraCellId ?? transition.fromState.playerCellId].center,
-          targetCameraCenter,
-          transition.progress,
-        )
-      : targetCameraCenter
-  const cameraAngle =
-    transition && options?.cameraAngle === undefined
-      ? lerpAngle(transition.fromState.cameraAngle, targetCameraAngle, transition.progress)
-      : targetCameraAngle
-  const { diskRadius, centerX, centerY, projectedCells, projectedCellById } = projectWorldCells(state.world, cameraCenter, cameraAngle, width, height, {
-    cameraCellId: options?.cameraCellId,
-    previewCellId: options?.previewCellId,
-    previewCellIds: options?.previewCellIds,
-    previewCells: options?.previewCells,
-    viewportInset: options?.viewportInset,
-  })
-
+  tileset: Grid45Tileset | null | undefined,
+  projection: Projection,
+) {
+  const { diskRadius, centerX, centerY, projectedCells } = projection
   ctx.fillStyle = '#05080c'
   ctx.fillRect(0, 0, width, height)
 
@@ -921,7 +923,79 @@ export function renderGrid45Scene(
                   ? '#9e9991'
                   : '#363d46',
     )
-    if (tileset) drawCellSprite(ctx, projected.shape, tileset.tiles[effectiveKind])
+    const { minX, minY, maxX, maxY } = outlineBounds(projected.shape.outline)
+    if (tileset && terrainDetail(effectiveKind, Math.max(maxX - minX, maxY - minY)) === 'texture') {
+      drawCellSprite(ctx, projected.shape, tileset.tiles[effectiveKind])
+    }
+  }
+  ctx.strokeStyle = tileset ? 'rgba(36, 36, 36, 0.18)' : 'rgba(5, 8, 12, 0.28)'
+  ctx.lineWidth = tileset ? 0.8 : 1
+  for (const projected of projectedCells) {
+    if (!isMapCell(projected.cell)) continue
+    strokeCell(ctx, projected.shape.outline)
+  }
+
+  ctx.restore()
+}
+
+export function renderGrid45Scene(
+  ctx: CanvasRenderingContext2D,
+  state: GameState,
+  width: number,
+  height: number,
+  tileset?: Grid45Tileset | null,
+  options?: Grid45RenderOptions,
+): void {
+  const transition = transitionForState(state, options)
+  const targetCameraCenter = options?.cameraCenter ?? state.world.cells[options?.cameraCellId ?? state.playerCellId].center
+  const targetCameraAngle = options?.cameraAngle ?? state.cameraAngle
+  const cameraCenter =
+    transition && options?.cameraCenter === undefined
+      ? lerpVec2(
+          transition.fromState.world.cells[options?.cameraCellId ?? transition.fromState.playerCellId].center,
+          targetCameraCenter,
+          transition.progress,
+        )
+      : targetCameraCenter
+  const cameraAngle =
+    transition && options?.cameraAngle === undefined
+      ? lerpAngle(transition.fromState.cameraAngle, targetCameraAngle, transition.progress)
+      : targetCameraAngle
+  const computeProjection = () => projectWorldCells(state.world, cameraCenter, cameraAngle, width, height, {
+    cameraCellId: options?.cameraCellId,
+    previewCellId: options?.previewCellId,
+    previewCellIds: options?.previewCellIds,
+    previewCells: options?.previewCells,
+    viewportInset: options?.viewportInset,
+  })
+
+  const key = [state.world, state.togglePhase, state.terrainOverrides, tileset, cameraCenter.x, cameraCenter.y,
+    cameraAngle, options?.viewportInset?.top, options?.viewportInset?.left, options?.viewportInset?.right,
+    options?.viewportInset?.bottom, width, height, ctx.canvas.width, ctx.canvas.height, options?.previewCells,
+    options?.previewCellId, options?.previewCellIds, options?.cameraCellId]
+  let cached = backgroundCache.get(ctx)
+  const reuse = cached && key.every((item, index) => item === cached?.key[index])
+  const projection = reuse && cached ? cached.projection : computeProjection()
+  const { diskRadius, centerX, centerY, projectedCells, projectedCellById } = projection
+  if (!cached || !reuse) {
+    const canvas = cached?.canvas ?? document.createElement('canvas')
+    if (canvas.width !== ctx.canvas.width) canvas.width = ctx.canvas.width
+    if (canvas.height !== ctx.canvas.height) canvas.height = ctx.canvas.height
+    const target = canvas.getContext('2d', { alpha: false })
+    if (!target) return
+    target.setTransform(ctx.getTransform())
+    paintTerrain(target, state, width, height, tileset, projection)
+    cached = { key, canvas, projection }
+    backgroundCache.set(ctx, cached)
+  }
+  ctx.imageSmoothingEnabled = false
+  ctx.drawImage(cached.canvas, 0, 0, width, height)
+  ctx.save()
+  ctx.beginPath()
+  ctx.arc(centerX, centerY, diskRadius, 0, Math.PI * 2)
+  ctx.clip()
+  for (const projected of projectedCells) {
+    if (projected.cell.feature === 'none' || projected.cell.kind === 'void') continue
     const featureSprite = tileset ? featureSpriteForCell(projected.cell, state, tileset) : null
     if (featureSprite) drawCellSprite(ctx, projected.shape, featureSprite)
     if (!tileset) {
@@ -987,13 +1061,6 @@ export function renderGrid45Scene(
       ctx.fill()
     }
   }
-  ctx.strokeStyle = tileset ? 'rgba(36, 36, 36, 0.18)' : 'rgba(5, 8, 12, 0.28)'
-  ctx.lineWidth = tileset ? 0.8 : 1
-  for (const projected of projectedCells) {
-    if (!isMapCell(projected.cell)) continue
-    strokeCell(ctx, projected.shape.outline)
-  }
-
   if (options?.highlightCellId !== undefined && options.highlightCellId !== null) {
     const highlightShape = projectedCellById.get(options.highlightCellId)?.shape
     if (highlightShape) {
