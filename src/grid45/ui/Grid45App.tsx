@@ -14,7 +14,9 @@ import { directionFromKey } from '../domain/directions'
 import { createInitialGameState } from '../domain/engine'
 import { loadMazeWorldFromJson } from '../domain/levelCodec'
 import { keyColors, type Direction, type GameState, type KeyColor, type MazeCell, type MazeWorld, type MoveIntent } from '../domain/model'
-import { createGrid45World, defaultAntCount, defaultPinkBallCount, defaultTankCount, defaultTeethCount, defaultWorldSize, worldSizes, type WorldSize } from '../domain/world'
+import { createWorldGenerator } from '../adapters/worldGenerator'
+import type { GenerationOptions } from '../application/generate'
+import { defaultAntCount, defaultPinkBallCount, defaultTankCount, defaultTeethCount, defaultWorldSize, worldSizes, type WorldSize } from '../domain/world'
 import {
   canBucketFillEditorTool,
   canPaintEditorBoundaryCell,
@@ -854,7 +856,14 @@ export default function Grid45App() {
   const showDevToggle = import.meta.env.DEV
   const showPlayEndOverlay = activeTab === 'play' && (playSnapshot.levelComplete || playSnapshot.playerDead)
   const showPlaytestEndOverlay = activeTab === 'editor' && !!playtestSnapshot && (playtestSnapshot.levelComplete || playtestSnapshot.playerDead)
-  const overlayOpen = drawerOpen || helpOpen || editorLevelOpen || editorHintOpen || editorBlankOpen
+  const [generator] = useState(createWorldGenerator)
+  const [generation, setGeneration] = useState<'pending' | 'error' | null>(null)
+  const generationDialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => generator.cancel, [generator])
+  useEffect(() => {
+    if (generation && !generationDialog.current?.open) generationDialog.current?.showModal()
+  }, [generation])
+  const overlayOpen = !!generation || drawerOpen || helpOpen || editorLevelOpen || editorHintOpen || editorBlankOpen
   const endTitle = playSnapshot.levelComplete ? 'You Win!' : 'You Died!'
   const playtestEndTitle = playtestSnapshot?.levelComplete ? 'You Win!' : 'You Lose!'
   const editorPreviewState = useMemo(() => createInitialGameState(editorWorld), [editorWorld])
@@ -1398,7 +1407,10 @@ export default function Grid45App() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       event.preventDefault()
-      if (drawerOpen && !helpOpen && !editorHintOpen && !editorLevelOpen && !editorBlankOpen) {
+      if (generation) {
+        generator.cancel()
+        setGeneration(null)
+      } else if (drawerOpen && !helpOpen && !editorHintOpen && !editorLevelOpen && !editorBlankOpen) {
         setDrawerOpen(false)
       } else if (editorHintOpen) {
         setEditorHintOpen(false)
@@ -1415,7 +1427,7 @@ export default function Grid45App() {
     return () => {
       window.removeEventListener('keydown', onKeyDown)
     }
-  }, [overlayOpen, drawerOpen, helpOpen, editorBlankOpen, editorHintOpen, editorLevelOpen, playSession, playtestSession])
+  }, [generator, generation, overlayOpen, drawerOpen, helpOpen, editorBlankOpen, editorHintOpen, editorLevelOpen, playSession, playtestSession])
 
   useEffect(() => {
     if (activeTab !== 'editor' || playtestSnapshot || editorMenuOpen === null) return
@@ -1675,7 +1687,7 @@ export default function Grid45App() {
   }, [activeSession, overlayOpen, stepModeEnabled, tileset, currentSceneState.levelComplete, currentSceneState.playerDead])
 
   useEffect(() => {
-    if (!showPlayEndOverlay) return
+    if (!showPlayEndOverlay || overlayOpen) return
 
     playAgainButtonRef.current?.focus()
 
@@ -1691,7 +1703,7 @@ export default function Grid45App() {
     return () => {
       window.removeEventListener('keydown', onKeyDown)
     }
-  }, [showPlayEndOverlay, playSession])
+  }, [showPlayEndOverlay, playSession, overlayOpen])
 
   useEffect(() => {
     if (!showPlaytestEndOverlay || !playtestSession) return
@@ -1763,10 +1775,22 @@ export default function Grid45App() {
     playSession.loadWorld(loadMazeWorldFromJson(source))
   }
 
-  const generateNewMap = () => {
+  const generateMap = (options: GenerationOptions, load: (world: MazeWorld) => void) => {
     setDrawerOpen(false)
-    playSession.reset(worldSize, antCount, pinkBallCount, teethCount, tankCount, parseSeedInput(seedInput))
-    setSeedInput('')
+    setGeneration('pending')
+    generator.start(options, world => {
+      load(world)
+      setGeneration(null)
+    }, () => setGeneration('error'))
+  }
+
+  const generateNewMap = () => {
+    generateMap({
+      seed: parseSeedInput(seedInput) ?? nextSeed(), size: worldSize, antCount, pinkBallCount, teethCount, tankCount,
+    }, world => {
+      playSession.loadWorld(world)
+      setSeedInput('')
+    })
   }
 
   const usePlayMapAsEditorWorld = () => {
@@ -1806,16 +1830,13 @@ export default function Grid45App() {
   }
 
   const createNewBlankEditorMap = () => {
+    generateMap({
+      seed: nextSeed(), size: editorBlankSize, antCount: 0, pinkBallCount: 0, teethCount: 0, tankCount: 0,
+    }, loadBlankEditorMap)
+  }
+
+  const loadBlankEditorMap = (sourceWorld: MazeWorld) => {
     pushEditorUndo()
-    const blankSeed = nextSeed()
-    const sourceWorld = createGrid45World({
-      seed: blankSeed,
-      size: editorBlankSize,
-      antCount: 0,
-      pinkBallCount: 0,
-      teethCount: 0,
-      tankCount: 0,
-    })
     const clearedWorld = createBlankFloorEditorWorld(sourceWorld, sourceWorld.startCellId)
     const clearedCenter = clearedWorld.cells[clearedWorld.startCellId].center
     editorCameraCenterRef.current = clearedCenter
@@ -2302,6 +2323,13 @@ export default function Grid45App() {
           </div>
         </div>
       ) : null}
+      {generation && <dialog ref={generationDialog} className="generationDialog" aria-label="Maze generation">
+        {generation === 'pending' ? <p role="status">Building your maze…</p> :
+          <p role="alert">Maze generation failed. Your current map was kept. Try another seed.</p>}
+        <button type="button" className="grid45Button" onClick={() => { generator.cancel(); setGeneration(null) }}>
+          {generation === 'pending' ? 'Cancel generation' : 'Close'}
+        </button>
+      </dialog>}
       {helpOpen ? <HelpModal title={helpTitle} sections={helpSections} onClose={() => setHelpOpen(false)} /> : null}
       {editorLevelOpen ? (
         <LevelSettingsModal

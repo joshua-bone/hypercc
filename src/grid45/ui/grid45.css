@@ -1482,3 +1482,13 @@ body {
   99.99% { transform: translateX(-400%); }
   to { transform: translateX(-300%); }
 }
+
+.generationDialog {
+  background: #102039;
+  color: #ecf5ff;
+  text-align: center;
+  padding: 18px 28px 28px;
+  border-radius: 16px;
+  border: 1px solid #466282;
+}
+.generationDialog::backdrop { background: #030b1c99; }
