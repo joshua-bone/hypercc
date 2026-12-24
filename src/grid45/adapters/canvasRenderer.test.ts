@@ -1,11 +1,24 @@
 import { expect, it, vi } from 'vitest'
-import { resizeCanvasToDisplaySize, terrainDetail } from './canvasRenderer'
+import { readFileSync } from 'node:fs'
+import { onGeodesic } from './art/lens'
+import { computeGrid45DiskFrame, pickGrid45CellAtPoint, resizeCanvasToDisplaySize } from './canvasRenderer'
+import { createInitialGameState } from '../domain/engine'
+import { loadMazeWorldFromJson } from '../domain/levelCodec'
+import { toCameraView } from '../domain/camera'
 
-it('keeps every hazard while simplifying plain materials at the rim', () => {
-  expect(terrainDetail('floor', 15.9)).toBe('fill')
-  expect(terrainDetail('wall', 16)).toBe('texture')
-  expect(terrainDetail('water', 12)).toBe('texture')
-  expect(terrainDetail('fire', 12)).toBe('texture')
+it('keeps the editor hit areas aligned with projected cell centers under rotation', () => {
+  const world = loadMazeWorldFromJson(readFileSync('levels/lesson_1.json', 'utf8'))
+  const state = createInitialGameState(world)
+  const start = world.cells[state.playerCellId]
+  const inset = { left: 220, right: 28, top: 44, bottom: 48 }
+  const { centerX, centerY, diskRadius } = computeGrid45DiskFrame(1000, 780, inset)
+  for (const angle of [0, 0.27, -1.04, Math.PI]) {
+    for (const id of [start.id, start.exits.east!]) {
+      const { x, y } = toCameraView(world.cells[id].center, start.center, angle)
+      expect(pickGrid45CellAtPoint(state, 1000, 780, centerX + x * diskRadius, centerY - y * diskRadius,
+        { cameraAngle: angle, viewportInset: inset })).toBe(id)
+    }
+  }
 })
 
 it('does not discard the same-sized backing store on a redraw', () => {
@@ -17,10 +30,16 @@ it('does not discard the same-sized backing store on a redraw', () => {
   expect(width).not.toHaveBeenCalled()
 })
 
-it('anchors the texture to the curved edge in either winding', async () => {
-  const { sampleEdge } = await import('./canvasRenderer')
-  const line = [{x:0,y:0},{x:5,y:1},{x:10,y:0}]
-  expect(sampleEdge(line, 0.5)).toEqual({ x: 5, y: 1 })
-  expect(sampleEdge(line, 0.75)).toEqual({ x: 7.5, y: 0.5 })
-  expect(sampleEdge(line, 1)).toEqual(line[2])
+it('selects the correct side of a geodesic in the editor, even between sample points', () => {
+  const world = loadMazeWorldFromJson(readFileSync('levels/lesson_1.json', 'utf8'))
+  const state = createInitialGameState(world)
+  const cell = world.cells[state.playerCellId]
+  const { centerX, centerY, diskRadius } = computeGrid45DiskFrame(900, 900)
+  const p = onGeodesic(cell.vertices[0], cell.vertices[1], .44)
+  const pick = (factor: number) => pickGrid45CellAtPoint(state, 900, 900,
+    centerX + p.x * factor * diskRadius, centerY - p.y * factor * diskRadius, { cameraAngle: 0 })
+  expect(pick(.9999)).toBe(cell.id)
+  expect(pick(1.0001)).toBe(pick(1.5))
+  expect(pick(1.5)).not.toBe(cell.id)
+  expect(pick(1.5)).not.toBeNull()
 })

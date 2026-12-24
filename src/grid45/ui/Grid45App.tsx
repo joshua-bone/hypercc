@@ -8,7 +8,7 @@ import { createGrid45Session, type Grid45Session } from '../application/createGr
 import { renderGrid45Scene, resizeCanvasToDisplaySize, pickGrid45CellAtPoint, type Grid45DiskFrame, type Grid45RenderOptions } from '../adapters/canvasRenderer'
 import { createIntervalClock } from '../adapters/intervalClock'
 import { attachKeyboardIntent, isInteractiveKeyboardTarget } from '../adapters/keyboardIntent'
-import { loadGrid45Tileset, type Grid45Tileset } from '../adapters/spriteAtlas'
+import { artIcon } from '../adapters/art/icons'
 import { moveCameraInView, orbitCameraAroundCenter } from '../domain/camera'
 import { directionFromKey } from '../domain/directions'
 import { createInitialGameState } from '../domain/engine'
@@ -175,100 +175,11 @@ function isMobTool(tool: EditorPaintTool): tool is 'ant' | 'pink-ball' | 'teeth'
   return tool === 'ant' || tool === 'pink-ball' || tool === 'teeth' || tool === 'tank' || tool === 'glider' || tool === 'fireball'
 }
 
-const iconUrls = new WeakMap<HTMLCanvasElement, string>()
-
-function ResultPose({ tileset, won }: { tileset: Grid45Tileset | null; won: boolean }) {
-  const clip = tileset?.clips?.[won ? 'won' : 'lost']
-  if (!clip) return null
+function ResultPose({ won }: { won: boolean }) {
   return <div className="resultPose" aria-hidden="true">
-    {clip.frames.map(({ image }, index) => <img key={index} src={makePaletteIcon(image)} alt="" />)}
+    {[0, 1 / 3, 2 / 3, 1].map(progress =>
+      <img key={progress} src={artIcon(won ? 'won' : 'lost', 'south', progress)} alt="" />)}
   </div>
-}
-
-function makePaletteIcon(sprite?: HTMLCanvasElement | null): string | undefined {
-  if (!sprite) return
-  const cached = iconUrls.get(sprite)
-  if (cached) return cached
-  const icon = sprite.toDataURL()
-  iconUrls.set(sprite, icon)
-  return icon
-}
-
-function createClearIcon(): string {
-  const canvas = document.createElement('canvas')
-  canvas.width = 32
-  canvas.height = 32
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return ''
-
-  ctx.fillStyle = '#10161d'
-  ctx.fillRect(0, 0, 32, 32)
-  ctx.strokeStyle = '#ff8f8f'
-  ctx.lineWidth = 3
-  ctx.beginPath()
-  ctx.moveTo(7, 7)
-  ctx.lineTo(25, 25)
-  ctx.moveTo(25, 7)
-  ctx.lineTo(7, 25)
-  ctx.stroke()
-  return canvas.toDataURL()
-}
-
-function createPaletteIconMap(tileset: Grid45Tileset, mobFacing: Direction): PaletteIconMap {
-  return {
-    floor: makePaletteIcon(tileset.tiles.floor),
-    wall: makePaletteIcon(tileset.tiles.wall),
-    'popup-wall': makePaletteIcon(tileset.tiles['popup-wall']),
-    water: makePaletteIcon(tileset.tiles.water),
-    fire: makePaletteIcon(tileset.tiles.fire),
-    dirt: makePaletteIcon(tileset.tiles.dirt),
-    gravel: makePaletteIcon(tileset.tiles.gravel),
-    'toggle-floor': makePaletteIcon(tileset.tiles['toggle-floor']),
-    'toggle-wall': makePaletteIcon(tileset.tiles['toggle-wall']),
-    start: makePaletteIcon(tileset.playerSprites.south),
-    bomb: makePaletteIcon(tileset.features.bomb),
-    chip: makePaletteIcon(tileset.features.chip),
-    flippers: makePaletteIcon(tileset.features.flippers),
-    'fire-boots': makePaletteIcon(tileset.features['fire-boots']),
-    'green-button': makePaletteIcon(tileset.features['green-button']),
-    hint: makePaletteIcon(tileset.features.hint),
-    socket: makePaletteIcon(tileset.features.socket),
-    'tank-button': makePaletteIcon(tileset.features['tank-button']),
-    exit: makePaletteIcon(tileset.features.exit),
-    'key-blue': makePaletteIcon(tileset.features['key-blue']),
-    'key-red': makePaletteIcon(tileset.features['key-red']),
-    'key-green': makePaletteIcon(tileset.features['key-green']),
-    'key-yellow': makePaletteIcon(tileset.features['key-yellow']),
-    'door-blue': makePaletteIcon(tileset.features['door-blue']),
-    'door-red': makePaletteIcon(tileset.features['door-red']),
-    'door-green': makePaletteIcon(tileset.features['door-green']),
-    'door-yellow': makePaletteIcon(tileset.features['door-yellow']),
-    ant: makePaletteIcon(tileset.antSprites[mobFacing]),
-    'dirt-block': makePaletteIcon(tileset.dirtBlockSprite),
-    glider: makePaletteIcon(tileset.gliderSprites[mobFacing]),
-    fireball: makePaletteIcon(tileset.fireballSprite),
-    'pink-ball': makePaletteIcon(tileset.pinkBallSprite),
-    teeth: makePaletteIcon(tileset.teethSprites[mobFacing]),
-    tank: makePaletteIcon(tileset.tankSprites[mobFacing]),
-    none: createClearIcon(),
-  }
-}
-
-function iconForPaintTool(
-  tool: EditorPaintTool,
-  facing: Direction,
-  paletteIcons: PaletteIconMap,
-  tileset: Grid45Tileset | null,
-): string | undefined {
-  if (!tileset) return paletteIcons[tool]
-  if (tool === 'ant') return makePaletteIcon(tileset.antSprites[facing])
-  if (tool === 'dirt-block') return makePaletteIcon(tileset.dirtBlockSprite)
-  if (tool === 'glider') return makePaletteIcon(tileset.gliderSprites[facing])
-  if (tool === 'fireball') return makePaletteIcon(tileset.fireballSprite)
-  if (tool === 'teeth') return makePaletteIcon(tileset.teethSprites[facing])
-  if (tool === 'tank') return makePaletteIcon(tileset.tankSprites[facing])
-  if (tool === 'pink-ball') return makePaletteIcon(tileset.pinkBallSprite)
-  return paletteIcons[tool]
 }
 
 function nextSeed(): number {
@@ -639,7 +550,6 @@ function CircularInventoryRing({ frame, groups }: { frame: Grid45DiskFrame; grou
                   style={{
                     left,
                     top,
-                    ['--inventory-rotation' as string]: `${angleDeg}deg`,
                   }}
                 >
                   <div
@@ -795,6 +705,7 @@ const DagValidatorPanel = forwardRef<HTMLElement, { snapshot: GameState }>(funct
 export default function Grid45App() {
   const appRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const terrainRef = useRef<HTMLCanvasElement | null>(null)
   const drawRef = useRef<(() => void) | null>(null)
   const playAgainButtonRef = useRef<HTMLButtonElement | null>(null)
   const playtestAgainButtonRef = useRef<HTMLButtonElement | null>(null)
@@ -824,8 +735,8 @@ export default function Grid45App() {
   const [playSnapshot, setPlaySnapshot] = useState<GameState>(() => playSession.getSnapshot())
   const [playtestSession, setPlaytestSession] = useState<Grid45Session | null>(null)
   const [playtestSnapshot, setPlaytestSnapshot] = useState<GameState | null>(null)
-  const [tileset, setTileset] = useState<Grid45Tileset | null>(null)
-  const [paletteIcons, setPaletteIcons] = useState<PaletteIconMap>({})
+  const [paletteIcons] = useState<PaletteIconMap>(() =>
+    Object.fromEntries(editorPalette.map(({ tool }) => [tool, artIcon(tool)])))
   const [activeTab, setActiveTab] = useState<'play' | 'editor'>('play')
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [showDagValidator, setShowDagValidator] = useState(false)
@@ -981,7 +892,7 @@ export default function Grid45App() {
       tool: editorLeftTool,
       toolLabel: editorToolLabelByTool[editorLeftTool],
       facing: editorLeftMobFacing,
-      icon: iconForPaintTool(editorLeftTool, editorLeftMobFacing, paletteIcons, tileset),
+      icon: artIcon(editorLeftTool, editorLeftMobFacing),
       onRotateLeft: () => rotateEditorBrushFacing('left', -1),
       onRotateRight: () => rotateEditorBrushFacing('left', 1),
     },
@@ -991,7 +902,7 @@ export default function Grid45App() {
       tool: editorRightTool,
       toolLabel: editorToolLabelByTool[editorRightTool],
       facing: editorRightMobFacing,
-      icon: iconForPaintTool(editorRightTool, editorRightMobFacing, paletteIcons, tileset),
+      icon: artIcon(editorRightTool, editorRightMobFacing),
       onRotateLeft: () => rotateEditorBrushFacing('right', -1),
       onRotateRight: () => rotateEditorBrushFacing('right', 1),
     },
@@ -1291,25 +1202,6 @@ export default function Grid45App() {
   }, [editorWorld, editorSelectedCellId])
 
   useEffect(() => {
-    let active = true
-
-    loadGrid45Tileset()
-      .then((nextTileset) => {
-        if (active) {
-          setTileset(nextTileset)
-          setPaletteIcons(createPaletteIconMap(nextTileset, 'north'))
-        }
-      })
-      .catch((error) => {
-        console.error('Failed to load tileset', error)
-      })
-
-    return () => {
-      active = false
-    }
-  }, [])
-
-  useEffect(() => {
     editorCameraCenterRef.current = editorCameraCenter
   }, [editorCameraCenter])
 
@@ -1472,11 +1364,6 @@ export default function Grid45App() {
     setEditorHintOpen(false)
     setEditorBlankOpen(false)
   }, [activeTab, playtestSnapshot])
-
-  useEffect(() => {
-    if (!tileset) return
-    setPaletteIcons(createPaletteIconMap(tileset, 'north'))
-  }, [tileset])
 
   useEffect(() => {
     const unsubscribe = playSession.subscribe(setPlaySnapshot)
@@ -1669,14 +1556,17 @@ export default function Grid45App() {
 
   useEffect(() => {
     const canvas = canvasRef.current
-    if (!canvas) return
+    const background = terrainRef.current
+    if (!canvas || !background) return
 
-    const ctx = canvas.getContext('2d', { alpha: false })
-    if (!ctx) return
+    const ctx = canvas.getContext('2d')
+    const terrain = background.getContext('2d', { alpha: false })
+    if (!ctx || !terrain) return
 
     const render = () => {
       const { width, height } = resizeCanvasToDisplaySize(canvas, ctx)
-      renderGrid45Scene(ctx, currentSceneState, width, height, tileset, buildRenderOptions())
+      resizeCanvasToDisplaySize(background, terrain)
+      renderGrid45Scene(ctx, currentSceneState, width, height, terrain, buildRenderOptions())
     }
 
     drawRef.current = render
@@ -1685,16 +1575,16 @@ export default function Grid45App() {
     return () => {
       drawRef.current = null
     }
-  }, [activeTab, currentSceneState, editorCameraAngle, editorCameraCenter, editorHoverCellId, editorHoverPreview, editorSelectedCellId, playtestSnapshot, sceneLayout, showDagValidator, tileset, overlayOpen, activeSession, stepModeEnabled])
+  }, [activeTab, currentSceneState, editorCameraAngle, editorCameraCenter, editorHoverCellId, editorHoverPreview, editorSelectedCellId, playtestSnapshot, sceneLayout, showDagValidator, overlayOpen, activeSession, stepModeEnabled])
 
   useEffect(() => {
-    if (!activeSession || overlayOpen || reducedMotion() || !tileset || stepModeEnabled ||
+    if (!activeSession || overlayOpen || reducedMotion() || stepModeEnabled ||
         currentSceneState.levelComplete || currentSceneState.playerDead) return
     const id = window.setInterval(() => {
       if (!document.hidden && !transitionRef.current && !effects.current.length && !reducedMotion()) drawRef.current?.()
-    }, 125)
+    }, 60)
     return () => window.clearInterval(id)
-  }, [activeSession, overlayOpen, stepModeEnabled, tileset, currentSceneState.levelComplete, currentSceneState.playerDead])
+  }, [activeSession, overlayOpen, stepModeEnabled, currentSceneState.levelComplete, currentSceneState.playerDead])
 
   useEffect(() => {
     if (!showPlayEndOverlay || overlayOpen) return
@@ -2291,6 +2181,7 @@ export default function Grid45App() {
           if (activeTab === 'editor') event.preventDefault()
         }}
       />
+      <canvas ref={terrainRef} className="grid45Terrain" aria-hidden="true" />
       {activeTab === 'editor' && playtestSnapshot === null && editorHoverPreview ? (
         <div
           className="grid45EditorPreviewBadge"
@@ -2321,7 +2212,7 @@ export default function Grid45App() {
       ) : null}
       {showPlayEndOverlay ? (
         <div className={`grid45EndOverlay${playSnapshot.playerDead ? ' grid45EndOverlayLose' : ''}`}>
-          <ResultPose tileset={tileset} won={playSnapshot.levelComplete} />
+          <ResultPose won={playSnapshot.levelComplete} />
           <div className="grid45EndTitle">{endTitle}</div>
           <div className="grid45EndCopy">Press Space or Enter to play again on this same map.</div>
           <div className="grid45EndActions">
@@ -2340,7 +2231,7 @@ export default function Grid45App() {
       ) : null}
       {showPlaytestEndOverlay ? (
         <div className={`grid45EndOverlay${playtestSnapshot?.playerDead ? ' grid45EndOverlayLose' : ''}`}>
-          <ResultPose tileset={tileset} won={!!playtestSnapshot?.levelComplete} />
+          <ResultPose won={!!playtestSnapshot?.levelComplete} />
           <div className="grid45EndTitle">{playtestEndTitle}</div>
           <div className="grid45EndCopy">Press Space or Enter to play again on this same test map.</div>
           <div className="grid45EndActions">

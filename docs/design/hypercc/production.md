@@ -1,12 +1,24 @@
 # HyperCC production artwork and sound
 
-[Concept and music studies](study-notes.md) · [Sprite manifest](../../../src/grid45/adapters/spriteAtlas.ts) · [Mixer](../../../src/grid45/adapters/gameAudio.ts)
+[Concept and music studies](study-notes.md) · [Vector artwork](../../../src/grid45/adapters/art/) · [Mixer](../../../src/grid45/adapters/gameAudio.ts)
 
 ## Artwork
 
-The seven original PNG sheets in [the game atlas](../../../public/artwork/tilesets/hyper/) were generated with imagegen. The concept was the visual reference for the robot, items and tiles. The robot sheet supplied the proportions for the swimming, result and creature sheets. The item sheet supplied the palette for the effects. The game renders its own hyperbolic geometry. There is no screenshot background.
+HyperCC draws a celestial instrument in brass, enamel and blue stone. The ring around the Poincaré disk stays still. The engraved floor, beveled walls and gate struts move with their cells. The wind-up robot stays at the center while keys, chips and creatures pass through the field of view.
 
-Each 4 × 4 master was sliced by row and column and packed into a 272 × 272 indexed PNG. Each 64 × 64 frame has a two-pixel gutter on every side. Transparent sprites were trimmed at an alpha threshold of 100/255 and fitted to a centered square. Opaque textures fill their frame. The browser caches the extracted frames and quarter-turns of the overhead creatures. Fire plays a six-frame cycle using four drawings. The gear turn and blink share the standing pose between cycles. The ball and fireball use projected arrows.
+![The opening view of Lesson 1](lesson.png)
+
+### Drawing the disk
+
+- The [renderer](../../../src/grid45/adapters/canvasRenderer.ts) projects the four vertices of each cell and draws the geodesic between each pair as a circle arc or a straight diameter. Only nearly straight segments use a subpixel chord approximation. The editor converts the pointer and vertices to Klein coordinates, where the same boundaries are straight.
+- The [lens](../../../src/grid45/adapters/art/lens.ts) uses the inscribed circle of a regular square in the {4,5} tiling. For projected center distance `r`, disk radius `R` and centered inradius `a` in disk units, the available diameter is `2 R a (1 − r²) / (1 + a r)`. A turn leaves the radius unchanged. Each object uses a single uniform scale.
+- Distance and CSS pixel size control two continuous fades. Near the rim, small colored marks identify chips and keys, with arrows for moving hazards. As the cell grows, its bevel and material appear. Near the center the face of a lock reveals screws, and the floor shows fine marks on the compass dial.
+- [Terrain](../../../src/grid45/adapters/art/terrain.ts) stays on the lower canvas until the view, layout or map changes. The upper canvas draws the ripples, flames, [items](../../../src/grid45/adapters/art/objects.ts), [creatures](../../../src/grid45/adapters/art/creatures.ts), [robot](../../../src/grid45/adapters/art/robot.ts) and [event effects](../../../src/grid45/adapters/art/effects.ts). Both canvases track device pixel density. The browser composites them directly.
+- Actors and camera follow geodesics between accepted simulation states. Motion of the feet, arms, scarf and wind-up key comes from separate parts. Reduced motion skips travel, idle animation and bursts. The [editor and inventory thumbnails](../../../src/grid45/adapters/art/icons.ts) use the same drawing functions at a fixed detail level.
+
+### Light and shadow
+
+The [light direction](../../../src/grid45/adapters/art/lighting.ts) is fixed at (−0.6, −0.8) in screen coordinates. A local transform maps it into each part’s frame before drawing. The metal on the helmet reflects light from the upper left even when the robot faces west. Rounded objects have offset highlights, metal has bands of reflected light, and each wall facet brightens according to the direction it faces. Cast shadows fall down and right. Neighboring wall shadows use a single combined outline. Fire, sparks, the exit and the robot’s eyes also emit their own light.
 
 ## Audio
 
@@ -36,7 +48,9 @@ The music exports place a 220 ms quarter-sine crossfade of the tail and head at 
 - **splash** (0.75 s requested) One compact water splash and quick bubble, clean isolated game effect.
 - **blast** (0.9 s requested) One punchy cartoon bomb pop with low rumble and quick gritty decay, dry game effect.
 
-## Image prompts
+## Archived image prompts
+
+The first artwork pass used these prompts for seven imagegen sheets. They remain here as design history. The current game uses the original vector drawings described above.
 
 ### robot.png
 

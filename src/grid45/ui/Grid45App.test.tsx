@@ -3,108 +3,12 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { directions } from '../domain/directions'
 import { currentCellKind } from '../domain/model'
-import type { Grid45Tileset } from '../adapters/spriteAtlas'
 
 let pickedCellId = 0
 let boundingRectSpy: { mockRestore: () => void } | null = null
 
-function createSprite(): HTMLCanvasElement {
-  const canvas = document.createElement('canvas')
-  canvas.width = 32
-  canvas.height = 32
-  return canvas
-}
-
-function createTileset(): Grid45Tileset {
-  return {
-    tileSize: 32,
-    tiles: {
-      floor: createSprite(),
-      wall: createSprite(),
-      'popup-wall': createSprite(),
-      'toggle-floor': createSprite(),
-      'toggle-wall': createSprite(),
-      water: createSprite(),
-      fire: createSprite(),
-      dirt: createSprite(),
-      gravel: createSprite(),
-      void: createSprite(),
-    },
-    features: {
-      bomb: createSprite(),
-      chip: createSprite(),
-      flippers: createSprite(),
-      'fire-boots': createSprite(),
-      'green-button': createSprite(),
-      hint: createSprite(),
-      socket: createSprite(),
-      'tank-button': createSprite(),
-      exit: createSprite(),
-      'key-blue': createSprite(),
-      'key-red': createSprite(),
-      'key-green': createSprite(),
-      'key-yellow': createSprite(),
-      'door-blue': createSprite(),
-      'door-red': createSprite(),
-      'door-green': createSprite(),
-      'door-yellow': createSprite(),
-    },
-    keys: {
-      blue: createSprite(),
-      red: createSprite(),
-      green: createSprite(),
-      yellow: createSprite(),
-    },
-    doors: {
-      blue: createSprite(),
-      red: createSprite(),
-      green: createSprite(),
-      yellow: createSprite(),
-    },
-    playerSprites: {
-      north: createSprite(),
-      east: createSprite(),
-      south: createSprite(),
-      west: createSprite(),
-    },
-    swimmingPlayerSprites: {
-      north: createSprite(),
-      east: createSprite(),
-      south: createSprite(),
-      west: createSprite(),
-    },
-    antSprites: {
-      north: createSprite(),
-      east: createSprite(),
-      south: createSprite(),
-      west: createSprite(),
-    },
-    gliderSprites: {
-      north: createSprite(),
-      east: createSprite(),
-      south: createSprite(),
-      west: createSprite(),
-    },
-    teethSprites: {
-      north: createSprite(),
-      east: createSprite(),
-      south: createSprite(),
-      west: createSprite(),
-    },
-    tankSprites: {
-      north: createSprite(),
-      east: createSprite(),
-      south: createSprite(),
-      west: createSprite(),
-    },
-    dirtBlockSprite: createSprite(),
-    fireballSprite: createSprite(),
-    pinkBallSprite: createSprite(),
-  }
-}
-
-vi.mock('../adapters/spriteAtlas', () => ({
-  loadGrid45Tileset: vi.fn().mockResolvedValue(createTileset()),
+vi.mock('../adapters/art/icons', () => ({
+  artIcon: (tool: string) => 'data:image/png,' + tool,
 }))
 
 vi.mock('../adapters/canvasRenderer', async () => {

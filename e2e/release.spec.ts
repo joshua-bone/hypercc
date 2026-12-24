@@ -1,16 +1,16 @@
 import { test, expect } from '@playwright/test'
 
-test('stays playable if an atlas is corrupt and Web Audio is unavailable', async ({ page }) => {
+test('stays playable without artwork downloads or Web Audio', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   await page.addInitScript(() => Object.defineProperty(window, 'AudioContext', { value: undefined }))
-  await page.route('**/hyper/tiles.png*', route => route.fulfill({ body: 'broken', contentType: 'image/png' }))
+  await page.route('**/artwork/**', route => route.abort())
   await page.goto('./')
-  await expect(page.locator('.grid45InventoryFallback').first()).toBeVisible()
+  await expect(page.locator('.grid45InventoryIcon').first()).toBeVisible()
   await page.keyboard.press('ArrowRight')
   await expect(page.locator('[title="Chips Remaining"] .grid45InventoryCount').first()).toHaveText('9')
   await page.getByRole('button', { name: 'Editor', exact: true }).click()
-  await expect(page.locator('.grid45PaletteButton').first()).toContainText('Floor')
+  await expect(page.locator('.grid45PaletteButton img')).toHaveCount(35)
   expect(errors).toEqual([])
 })
 
@@ -144,7 +144,9 @@ test('the robot keeps its scale when starting a step and crossing back', async (
     const ellipse = CanvasRenderingContext2D.prototype.ellipse
     CanvasRenderingContext2D.prototype.ellipse = function (...args) {
       // The footprint is tied to the robot's size, regardless of the pose.
-      if (this.canvas.isConnected) this.canvas.dataset.footprint = String(args[2])
+      if (this.canvas.isConnected && Math.abs(args[2] / args[3] - 34 / 7) < 0.001) {
+        this.canvas.dataset.footprint = String(args[2])
+      }
       ellipse.apply(this, args)
     }
   })

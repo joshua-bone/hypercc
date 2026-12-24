@@ -14,6 +14,7 @@ body {
 
 .grid45App {
   position: relative;
+  isolation: isolate;
   height: 100%;
   overflow: hidden;
   color: #f1ead8;
@@ -21,6 +22,15 @@ body {
   background:
     radial-gradient(circle at top, rgba(89, 109, 129, 0.2), transparent 44%),
     linear-gradient(180deg, #0e141b 0%, #05080c 72%);
+}
+
+.grid45Terrain {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
 .grid45Canvas {
@@ -454,8 +464,6 @@ body {
   background: rgba(12, 17, 23, 0.9);
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22);
   backdrop-filter: blur(10px);
-  transform: rotate(var(--inventory-rotation, 0deg));
-  transform-origin: center center;
 }
 
 .grid45InventoryItemInactive {
@@ -465,7 +473,6 @@ body {
 .grid45InventoryIcon {
   width: 26px;
   height: 26px;
-  image-rendering: pixelated;
 }
 
 .grid45InventoryFallback {
@@ -488,7 +495,6 @@ body {
   font-weight: 800;
   line-height: 16px;
   text-align: center;
-  transform: rotate(calc(var(--inventory-rotation, 0deg) * -1));
 }
 
 .grid45Toggle {
@@ -1023,7 +1029,6 @@ body {
 .grid45FacingPreview {
   width: 28px;
   height: 28px;
-  image-rendering: pixelated;
   flex: 0 0 auto;
 }
 
@@ -1067,7 +1072,6 @@ body {
 .grid45BrushPreview {
   width: 18px;
   height: 18px;
-  image-rendering: pixelated;
   flex: 0 0 auto;
 }
 
@@ -1378,40 +1382,42 @@ body {
 }
 
 .grid45App {
-  --mint: #63f3d0;
-  --line: #314263;
-  --surface: #101c33;
+  --mint: #77f2d6;
+  --line: #37536b;
+  --surface: #0a1a30;
   color: #eff6ff;
   font-family: 'Avenir Next', system-ui, sans-serif;
 }
 .grid45Nav, .grid45Hud, .grid45EditorPanel {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  box-shadow: inset 0 2px #263753, 0 4px #050a18;
-  border-radius: 12px;
+  background: linear-gradient(135deg, #142e49f7, #0c1e35f7 56%, #0b182bf7), var(--surface);
+  border: 1px solid #57697a;
+  box-shadow: inset 0 1px #fce5b535, inset 0 0 0 4px #09173170, 0 8px 24px #01091a69;
+  border-radius: 15px;
 }
 .grid45NavBrand {
-  font-family: ui-monospace, monospace;
-  font-size: 24px;
-  letter-spacing: -1px;
+  font-family: 'Avenir Next', system-ui, sans-serif;
+  font-size: 23px;
+  letter-spacing: .035em;
   font-weight: 900;
-  color: white;
+  color: #ffe4a7;
+  text-shadow: 0 2px 0 #020811;
 }
 .grid45NavBrand span { color: var(--mint); }
-.grid45NavBrand img { width: 37px; vertical-align: middle; margin-right: 10px; image-rendering: pixelated; }
+.grid45NavBrand img { width: 44px; vertical-align: middle; margin-right: 10px; }
 .grid45App button { cursor: pointer; }
 .grid45App button:disabled { cursor: default; }
 .grid45App button:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
 .grid45Button, .grid45NavTab, .grid45NavHelpButton {
   color: #e0edff;
-  background: #1d3050;
-  border: 1px solid #41577c;
+  background: linear-gradient(143deg, #274863, #152d46);
+  border: 1px solid #486680;
+  box-shadow: inset 0 1px 0 #c2f2ff19, 0 2px 0 #040e20;
   border-radius: 8px;
   font-weight: 600;
 }
 .grid45Button:hover, .grid45NavTab:hover { background: #28416b; }
 .grid45NavTabActive, .grid45ButtonPrimary, .grid45Controls > button:last-child {
-  background: var(--mint);
+  background: linear-gradient(143deg, #a0f9e0, #51dbcc);
   color: #05253a;
   border-color: var(--mint);
 }
@@ -1427,8 +1433,33 @@ body {
 .grid45StatLabel, .grid45MonsterName { color: #b7cbe2; }
 .grid45StatValue { font-variant-numeric: tabular-nums; }
 .grid45Eyebrow { color: var(--mint); }
-.grid45InventoryItem { background: #12213b; border-color: #415675; }
-.grid45InventoryItemInactive { opacity: .54; }
+.grid45InventoryItem {
+  border-radius: 50%;
+  background: radial-gradient(circle at 28% 22%, #254661, #0b1826);
+  border-color: #eac283;
+  box-shadow: 0 0 0 2px #081320, 0 0 0 3px #cfab6f66, inset 0 2px 5px #030817;
+}
+.grid45InventoryItemInactive {
+  border-color: #97b7c9;
+  opacity: .69;
+  box-shadow: 0 0 0 2px #081320;
+}
+.grid45InventoryCount {
+  right: -9px;
+  bottom: -3px;
+  border: 1px solid #452b24;
+  background: linear-gradient(143deg, #ffeab2, #f7b64e);
+  font-size: 11px;
+}
+.grid45InventoryItemInactive .grid45InventoryCount {
+  border-color: #45617e;
+  background: #19334f;
+  color: #d6ecff;
+}
+@media (max-width: 980px) {
+  .grid45InventoryItem { height: clamp(30px, 9vw, 40px); }
+  .grid45InventoryCount { right: -5px; bottom: -6px; }
+}
 .grid45EndOverlay { backdrop-filter: none; }
 
 .mazeOptions { margin-top: 14px; border-top: 1px solid var(--line); }
@@ -1471,7 +1502,6 @@ body {
   width: 100%;
   height: 100%;
   flex: none;
-  image-rendering: pixelated;
   transform: translateX(-300%);
 }
 @media (prefers-reduced-motion: no-preference) {

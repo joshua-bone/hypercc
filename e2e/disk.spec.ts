@@ -1,9 +1,20 @@
 import { expect, test } from '@playwright/test'
 
-test('seed 42 loads artwork and shows 12 chips', async ({ page }, info) => {
-  const art = page.waitForResponse(r => r.url().includes('/artwork/tilesets/') && r.status() === 200)
+test('the disk uses independent vector layers without any image draws', async ({ page }, info) => {
+  const requests: string[] = []
+  page.on('request', req => { if (req.url().includes('/artwork/')) requests.push(req.url()) })
+  await page.addInitScript(() => {
+    const scale = CanvasRenderingContext2D.prototype.scale
+    CanvasRenderingContext2D.prototype.scale = function (x, y) {
+      if (Math.abs(x) !== Math.abs(y)) document.body.dataset.stretch = 'used'
+      scale.call(this, x, y)
+    }
+    CanvasRenderingContext2D.prototype.drawImage = () => { document.body.dataset.sprite = 'used' }
+  })
   await page.goto('./')
-  await art
+  await expect(page.locator('.grid45NavBrand img')).toBeVisible()
+  expect(requests).toEqual([])
+  await expect(page.locator('.grid45Terrain')).toBeVisible()
   await page.getByText('Maze generator').click()
   await page.locator('.grid45SeedInput').fill('42')
   await page.getByRole('button', { name: 'Generate Maze' }).click()
@@ -11,6 +22,12 @@ test('seed 42 loads artwork and shows 12 chips', async ({ page }, info) => {
   await page.screenshot({ path: info.outputPath('seed-42.png') })
   await page.keyboard.press('ArrowRight')
   await page.screenshot({ path: info.outputPath('move.png') })
+  await page.getByRole('button', { name: 'Workshop' }).click()
+  await page.getByRole('button', { name: 'Editor', exact: true }).click()
+  await expect(page.locator('.grid45PaletteButton img')).toHaveCount(35)
+  await expect(page.locator('body')).not.toHaveAttribute('data-sprite', 'used')
+  await expect(page.locator('body')).not.toHaveAttribute('data-stretch', 'used')
+  expect(requests).toEqual([])
 })
 
 for (const [width, height] of [[390, 844], [768, 1024]]) {
@@ -34,3 +51,30 @@ for (const [width, height] of [[390, 844], [768, 1024]]) {
     await expect(page.locator('.grid45EditorPanel')).toBeHidden()
   })
 }
+
+test('idle motion changes the robot while the terrain stays fixed until a move', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.clock.install()
+  await page.goto('./')
+  await expect(page.locator('.grid45NavBrand img')).toBeVisible()
+  await page.clock.pauseAt(await page.evaluate(() => new Date(Date.now() + 1000).toISOString()))
+  const sample = () => page.evaluate(() => {
+    const read = (layer: string) => {
+      const canvas = document.querySelector<HTMLCanvasElement>(layer)!
+      const ctx = canvas.getContext('2d')!
+      // Sample a band through the robot, not the animated pickups.
+      const pixels = ctx.getImageData(876, 444, 100, 116).data
+      return pixels.reduce((sum, v, i) => (sum + (i + 1) * v) >>> 0, 0)
+    }
+    return { actor: read('.grid45Canvas'), ground: read('.grid45Terrain') }
+  })
+  const initial = await sample()
+  expect(initial.actor).toBeGreaterThan(0)
+  await page.clock.runFor(420)
+  const idle = await sample()
+  expect(idle.actor).not.toBe(initial.actor)
+  expect(idle.ground).toBe(initial.ground)
+  await page.keyboard.press('ArrowRight')
+  await page.clock.runFor(400)
+  expect((await sample()).ground).not.toBe(initial.ground)
+})

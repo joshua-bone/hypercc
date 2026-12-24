@@ -4,6 +4,8 @@
 
 Guide a wind-up robot around a hyperbolic maze. Five square cells meet at each vertex. The disk moves around you, so a turn that looks straight from one spot can look different after a step.
 
+Watch a key as you approach it. Its colored silhouette resolves into a brass shaft and a shaped bow that matches its lock. The closer tiles reveal compass marks and inlaid corners. Light falls from the upper left as the maze turns.
+
 ![Lesson 1 with the wind-up robot between two gold chips and the four pairs of colored gates](docs/design/hypercc/lesson.png)
 
 ## Play
@@ -49,4 +51,4 @@ ALL_BROWSERS=1 npm run test:browser
 npm run preview
 ```
 
-Playwright runs its own preview at `/hypercc/`. Pushes to main run unit tests, a production build and Chromium browser checks before publishing `dist/` to GitHub Pages. The game uses relative asset URLs. A broken sprite sheet falls back to colored cells and symbols. Unavailable audio leaves gameplay usable. A failed generation leaves the prior level intact.
+Playwright runs its own preview at `/hypercc/`. Pushes to main run unit tests, a production build and Chromium browser checks before publishing `dist/` to GitHub Pages. The game uses relative asset URLs. The [renderer](src/grid45/adapters/canvasRenderer.ts) draws curved terrain and animated objects on separate canvases. The [artwork](src/grid45/adapters/art/) is part of the JavaScript bundle and needs no image downloads. Unavailable audio leaves gameplay usable. A failed generation leaves the prior level intact.
