@@ -1021,12 +1021,16 @@ export default function Grid45App() {
             heading: 'Objective',
             lines: [
               'Collect every chip, pass through the socket, then reach the exit.',
-              'Monsters are placed randomly and may render maps unsolveable.',
+              'On generated maps, random monster placements can make a route impossible.',
             ],
           },
           {
             heading: 'Controls',
-            lines: [playInstructionLine],
+            lines: [playInstructionLine, 'On a small screen, tap the arrows or hold one to move. Open Options for Step Mode. Wait and ↶ let you wait one tick or undo a step.'],
+          },
+          {
+            heading: 'Sound',
+            lines: ['Move or open Sound to start music. Step Mode plays effects only. Music and effects volumes are saved on this device.'],
           },
         ]
       : playtestSnapshot
@@ -2226,6 +2230,10 @@ export default function Grid45App() {
               {['↑', '←', '↓', '→'][index]}
             </button>
           ))}
+          {stepModeEnabled && <>
+            <button type="button" className="grid45Button touchUndo" aria-label="Undo step" onClick={() => activeSession.undo()}>↶</button>
+            <button type="button" className="grid45Button touchWait" aria-label="Wait one tick" onClick={() => activeSession.step('stay', 1)}>Wait</button>
+          </>}
         </div>
       ) : null}
       <canvas

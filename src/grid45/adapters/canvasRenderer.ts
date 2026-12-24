@@ -993,19 +993,26 @@ export function renderGrid45Scene(
   const reuse = cached && key.every((item, index) => item === cached?.key[index])
   const projection = reuse && cached ? cached.projection : computeProjection()
   const { diskRadius, centerX, centerY, projectedCells, projectedCellById } = projection
-  if (!cached || !reuse) {
-    const canvas = cached?.canvas ?? document.createElement('canvas')
-    if (canvas.width !== ctx.canvas.width) canvas.width = ctx.canvas.width
-    if (canvas.height !== ctx.canvas.height) canvas.height = ctx.canvas.height
-    const target = canvas.getContext('2d', { alpha: false })
-    if (!target) return
-    target.setTransform(ctx.getTransform())
-    paintTerrain(target, state, width, height, tileset, projection)
-    cached = { key, canvas, projection }
-    backgroundCache.set(ctx, cached)
+  // A moving camera won't reuse this terrain. Copying an intermediate canvas
+  // would force the browser to finish rasterizing every frame before returning.
+  if (transition && !reuse) {
+    paintTerrain(ctx, state, width, height, tileset, projection)
+    ctx.imageSmoothingEnabled = false
+  } else {
+    if (!cached || !reuse) {
+      const canvas = cached?.canvas ?? document.createElement('canvas')
+      if (canvas.width !== ctx.canvas.width) canvas.width = ctx.canvas.width
+      if (canvas.height !== ctx.canvas.height) canvas.height = ctx.canvas.height
+      const target = canvas.getContext('2d', { alpha: false })
+      if (!target) return
+      target.setTransform(ctx.getTransform())
+      paintTerrain(target, state, width, height, tileset, projection)
+      cached = { key, canvas, projection }
+      backgroundCache.set(ctx, cached)
+    }
+    ctx.imageSmoothingEnabled = false
+    ctx.drawImage(cached.canvas, 0, 0, width, height)
   }
-  ctx.imageSmoothingEnabled = false
-  ctx.drawImage(cached.canvas, 0, 0, width, height)
   ctx.save()
   ctx.beginPath()
   ctx.arc(centerX, centerY, diskRadius, 0, Math.PI * 2)

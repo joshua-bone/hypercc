@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { directions } from './directions'
+import { advanceWithEvents, createInitialGameState } from './engine'
+import { directions, resolveCameraRelativeExits } from './directions'
 import { createGrid45World } from './world'
 import { loadMazeWorldFromJson, mazeWorldToOfficialLevel, stringifyOfficialLevel } from './levelCodec'
 import { countEditorMapCells, createBlankFloorEditorWorld, paintEditorWorld } from '../ui/editorHelpers'
@@ -72,9 +73,6 @@ describe('levelCodec', () => {
     expect(reloaded.cells.some((cell) => cell.kind === 'popup-wall')).toBe(true)
   })
 })
-
-import { advanceWithEvents, createInitialGameState } from './engine'
-import { resolveCameraRelativeExits } from './directions'
 
 it('Workshop survives an editor round trip and requires equipment to cross its hazards', () => {
   const source = loadMazeWorldFromJson(readFileSync('levels/workshop.json', 'utf8'))

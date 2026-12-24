@@ -40,6 +40,11 @@ jobs:
       - name: Build site
         run: npm run build
 
+      - name: Browser smoke tests under /hypercc/
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:browser
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v4
         with:

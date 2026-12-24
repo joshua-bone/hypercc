@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { frameFor, type SpriteClip, validateSheet } from './spriteAtlas'
+import { frameFor, sheets, turnsFromNorth, type SpriteClip, validateSheet } from './spriteAtlas'
 
 it('checks versioned 64px frames with two pixels of padding and unique IDs', () => {
   const clip = { id: 'walk', cells: [0,1], frameMs: 50 }
@@ -20,7 +20,6 @@ it('selects representative stills and respects loop boundaries', () => {
   expect(frameFor({ ...clip, loop: false }, 120, false)).toBe(frames[1])
 })
 
-import { sheets, turnsFromNorth } from './spriteAtlas'
 it('covers terrain, features, creatures and both player cycles with unique clips', () => {
   const ids = Object.values(sheets).flat().map(clip => clip.id)
   expect(new Set(ids).size).toBe(ids.length)

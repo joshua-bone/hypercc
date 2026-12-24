@@ -1492,3 +1492,6 @@ body {
   border: 1px solid #466282;
 }
 .generationDialog::backdrop { background: #030b1c99; }
+
+.touchPad .touchUndo { grid-area: 1 / 1; }
+.touchPad .touchWait { grid-area: 1 / 3; font-size: 14px; }
