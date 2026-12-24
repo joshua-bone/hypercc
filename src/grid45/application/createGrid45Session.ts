@@ -9,6 +9,7 @@ export type Grid45Session = {
   subscribeTicks(listener: (ticks: readonly TickResult[]) => void): () => void
   subscribe(listener: (state: GameState) => void): () => void
   setIntent(intent: MoveIntent): void
+  clearIntent(): void
   step(intent: MoveIntent, ticks: number): void
   undo(): void
   restart(): void
@@ -53,6 +54,7 @@ export function createGrid45Session(options: CreateGrid45SessionOptions): Grid45
 
   let state = createInitialGameState(currentWorld)
   let pendingIntent: MoveIntent = 'stay'
+  let queuedTap: MoveIntent = 'stay'
   let history: GameState[] = []
   let stopClock = () => {}
   let running = false
@@ -66,7 +68,13 @@ export function createGrid45Session(options: CreateGrid45SessionOptions): Grid45
     history = history.concat(state).slice(-256)
   }
 
+  const clearIntent = () => {
+    pendingIntent = 'stay'
+    queuedTap = 'stay'
+  }
+
   const haltClock = () => {
+    clearIntent()
     if (!running) return
     running = false
     stopClock()
@@ -74,7 +82,11 @@ export function createGrid45Session(options: CreateGrid45SessionOptions): Grid45
   }
 
   const tick = () => {
-    const tick = advanceWithEvents(state, pendingIntent)
+    // A tap can begin and end between ticks or during recovery. Only an
+    // eligible tick consumes it. A held direction keeps repeating afterwards.
+    const intent = queuedTap === 'stay' ? pendingIntent : queuedTap
+    if (state.recoveryTicks === 0) queuedTap = 'stay'
+    const tick = advanceWithEvents(state, intent)
     state = tick.state
     emit([tick])
     if (state.levelComplete || state.playerDead) haltClock()
@@ -101,7 +113,9 @@ export function createGrid45Session(options: CreateGrid45SessionOptions): Grid45
         listeners.delete(listener)
       }
     },
+    clearIntent,
     setIntent(intent) {
+      if (intent !== 'stay' && intent !== pendingIntent) queuedTap = intent
       pendingIntent = intent
       if (!running && intent !== 'stay' && !state.levelComplete && !state.playerDead) {
         tick()
@@ -120,7 +134,6 @@ export function createGrid45Session(options: CreateGrid45SessionOptions): Grid45
         batch.push(result)
         if (state.levelComplete || state.playerDead) break
       }
-      pendingIntent = 'stay'
       emit(batch)
     },
     undo() {
@@ -128,7 +141,6 @@ export function createGrid45Session(options: CreateGrid45SessionOptions): Grid45
       const previous = history[history.length - 1]
       if (!previous) return
       history = history.slice(0, -1)
-      pendingIntent = 'stay'
       state = previous
       emit()
     },
@@ -138,7 +150,6 @@ export function createGrid45Session(options: CreateGrid45SessionOptions): Grid45
     },
     restart() {
       haltClock()
-      pendingIntent = 'stay'
       history = []
       state = createInitialGameState(currentWorld)
       emit()
@@ -150,7 +161,6 @@ export function createGrid45Session(options: CreateGrid45SessionOptions): Grid45
       teethCount = nextTeethCount
       tankCount = nextTankCount
       haltClock()
-      pendingIntent = 'stay'
       history = []
       currentWorld = createWorld(seedOverride)
       state = createInitialGameState(currentWorld)

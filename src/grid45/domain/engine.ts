@@ -597,7 +597,7 @@ function resolveTick(state: GameState, intent: MoveIntent, emit: EmitEvent): Gam
             if (targetCell.feature === 'fire-boots') hasFireBoots = true
           }
 
-          if (targetCell.feature === 'socket') {
+          if (targetCell.feature === 'socket' && !socketCleared) {
             socketCleared = true
             emit('socket', targetId)
           }
@@ -677,7 +677,7 @@ function resolveTick(state: GameState, intent: MoveIntent, emit: EmitEvent): Gam
           if (targetCell.feature === 'fire-boots') hasFireBoots = true
         }
 
-        if (targetCell.feature === 'socket') {
+        if (targetCell.feature === 'socket' && !socketCleared) {
           socketCleared = true
           emit('socket', targetId)
         }

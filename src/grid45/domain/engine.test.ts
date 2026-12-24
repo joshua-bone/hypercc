@@ -194,3 +194,13 @@ it('keeps both switch events even when two tanks cancel a toggle, and reports re
   expect(push.events.map(e => e.type)).toEqual(['push', 'splash', 'terrain', 'move'])
   expect(push.state.terrainOverrides.get(targets[0])).toBe('dirt')
 })
+
+it('reports the opening of a socket once, including when the player returns', () => {
+  const { world, moveDirection, targetCellId } = createBlankTraversalWorld()
+  world.cells[targetCellId].feature = 'socket'
+  const state = createInitialGameState(world)
+  const enter = advanceWithEvents(state, moveDirection)
+  expect(enter.events.map(event => event.type)).toEqual(['move', 'socket'])
+  const revisit = advanceWithEvents({ ...state, socketCleared: true }, moveDirection)
+  expect(revisit.events.map(event => event.type)).toEqual(['move'])
+})

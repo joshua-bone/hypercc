@@ -1171,7 +1171,14 @@ export function renderGrid45Scene(
       diskRadius,
     )
     if (playerShape && tileset) {
-      const spriteSize = spriteSizeForShape(playerShape ?? previousPlayerShape, 36, 96, 0.42)
+      // While the camera follows the player, the robot stays at the origin.
+      // The starting square supplies a fixed scale across every edge.
+      const startCell = state.world.cells[state.world.startCellId]
+      const corner = toCameraView(startCell.vertices[0], startCell.center, 0)
+      const centeredWidth = Math.SQRT2 * Math.hypot(corner.x, corner.y) * diskRadius
+      const spriteSize = options?.cameraCenter || options?.cameraCellId !== undefined
+        ? spriteSizeForShape(playerShape, 9, 96, 0.42)
+        : Math.max(36, Math.min(96, centeredWidth * 0.42))
       ctx.imageSmoothingEnabled = false
       const moving = transition && transition.fromState.playerCellId !== state.playerCellId
       const swim = state.hasFlippers && currentCellKind(state.world.cells[state.playerCellId].kind,

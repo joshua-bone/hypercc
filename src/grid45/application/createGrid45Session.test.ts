@@ -42,3 +42,37 @@ it('restarts a cloned authored level and can return to generation', () => {
   session.reset('tiny', 0, 0, 0, 0, 42)
   expect(session.getSnapshot().world.title).toBe('Generated Maze')
 })
+
+it('consumes a quick tap once after recovery and clears cancelled or stopped input', () => {
+  let tick = () => {}
+  const world = loadMazeWorldFromJson(readFileSync('levels/workshop.json', 'utf8'))
+  const session = createGrid45Session({
+    initialWorld: world, seedPort: { nextSeed: () => 1 },
+    clock: { start: run => { tick = run; return () => {} } },
+  })
+  session.setIntent('west')
+  session.setIntent('stay')
+  expect(session.getSnapshot().hasFireBoots).toBe(true)
+  session.setIntent('west')
+  session.setIntent('stay')
+  tick()
+  expect(session.getSnapshot().hasFlippers).toBe(false)
+  tick()
+  expect(session.getSnapshot().hasFlippers).toBe(true)
+  session.setIntent('east')
+  session.clearIntent()
+  tick()
+  tick()
+  expect(session.getSnapshot().playerCellId).toBe(8)
+  session.setIntent('east')
+  session.stop()
+  session.start()
+  tick()
+  expect(session.getSnapshot().playerCellId).toBe(8)
+  session.setIntent('east')
+  session.setIntent('stay')
+  tick()
+  tick()
+  tick()
+  expect(session.getSnapshot().playerCellId).toBe(3)
+})

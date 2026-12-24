@@ -314,6 +314,12 @@ function isSpaceKey(event: KeyboardEvent): boolean {
   return event.code === 'Space' || event.key === ' ' || event.key === 'Spacebar'
 }
 
+function usesNativeControl(event: KeyboardEvent): boolean {
+  if (isInteractiveKeyboardTarget(event.target)) return true
+  return (isSpaceKey(event) || event.key === 'Enter') && event.target instanceof Element &&
+    !!event.target.closest('button, summary, a[href]')
+}
+
 function isUndoKey(event: KeyboardEvent): boolean {
   return !event.ctrlKey && !event.metaKey && !event.altKey && (event.key === 'z' || event.key === 'Z')
 }
@@ -1518,7 +1524,7 @@ export default function Grid45App() {
     if (activeTab === 'play') {
       if (stepModeEnabled) {
         const onKeyDown = (event: KeyboardEvent) => {
-          if (isInteractiveKeyboardTarget(event.target)) return
+          if (usesNativeControl(event)) return
           if (showPlayEndOverlay) return
 
           const direction = directionFromKey(event.key)
@@ -1548,7 +1554,7 @@ export default function Grid45App() {
 
       const detachKeyboard = attachKeyboardIntent(window, playSession.setIntent)
       const onKeyDown = (event: KeyboardEvent) => {
-        if (isInteractiveKeyboardTarget(event.target)) return
+        if (usesNativeControl(event)) return
         if (!isSpaceKey(event)) return
         event.preventDefault()
         playSession.start()
@@ -1564,7 +1570,7 @@ export default function Grid45App() {
     if (playtestSession) {
       if (stepModeEnabled) {
         const onKeyDown = (event: KeyboardEvent) => {
-          if (isInteractiveKeyboardTarget(event.target)) return
+          if (usesNativeControl(event)) return
           if (event.key === 'Escape') {
             event.preventDefault()
             playtestSession.stop()
@@ -1602,7 +1608,7 @@ export default function Grid45App() {
 
       const detachKeyboard = attachKeyboardIntent(window, playtestSession.setIntent)
       const onKeyDown = (event: KeyboardEvent) => {
-        if (isInteractiveKeyboardTarget(event.target)) return
+        if (usesNativeControl(event)) return
         if (isSpaceKey(event)) {
           event.preventDefault()
           playtestSession.start()
@@ -1696,7 +1702,8 @@ export default function Grid45App() {
     playAgainButtonRef.current?.focus()
 
     const onKeyDown = (event: KeyboardEvent) => {
-      const isSpace = event.code === 'Space' || event.key === ' ' || event.key === 'Spacebar'
+      if (usesNativeControl(event)) return
+      const isSpace = isSpaceKey(event)
       const isEnter = event.code === 'Enter' || event.key === 'Enter'
       if (!isSpace && !isEnter) return
       event.preventDefault()
@@ -1710,12 +1717,13 @@ export default function Grid45App() {
   }, [showPlayEndOverlay, playSession, overlayOpen])
 
   useEffect(() => {
-    if (!showPlaytestEndOverlay || !playtestSession) return
+    if (!showPlaytestEndOverlay || !playtestSession || overlayOpen) return
 
     playtestAgainButtonRef.current?.focus()
 
     const onKeyDown = (event: KeyboardEvent) => {
-      const isSpace = event.code === 'Space' || event.key === ' ' || event.key === 'Spacebar'
+      if (usesNativeControl(event)) return
+      const isSpace = isSpaceKey(event)
       const isEnter = event.code === 'Enter' || event.key === 'Enter'
       if (!isSpace && !isEnter) return
       event.preventDefault()
@@ -1726,7 +1734,7 @@ export default function Grid45App() {
     return () => {
       window.removeEventListener('keydown', onKeyDown)
     }
-  }, [showPlaytestEndOverlay, playtestSession])
+  }, [showPlaytestEndOverlay, playtestSession, overlayOpen])
 
   useEffect(() => {
     if (activeTab !== 'editor' || playtestSession) return
@@ -2164,12 +2172,21 @@ export default function Grid45App() {
     }
   }
 
+  const touchPointer = useRef<number | null>(null)
   useEffect(() => {
-    const clearInput = () => activeSession?.setIntent('stay')
+    const clearInput = () => {
+      touchPointer.current = null
+      activeSession?.clearIntent()
+    }
+    const focusInput = (event: FocusEvent) => {
+      if (isInteractiveKeyboardTarget(event.target)) clearInput()
+    }
+    window.addEventListener('focusin', focusInput)
     const fit = () => { if (window.innerWidth > 980) setDrawerOpen(false) }
     window.addEventListener('blur', clearInput)
     window.addEventListener('resize', fit)
     return () => {
+      window.removeEventListener('focusin', focusInput)
       window.removeEventListener('blur', clearInput)
       window.removeEventListener('resize', fit)
     }
@@ -2217,16 +2234,34 @@ export default function Grid45App() {
           {(['north', 'west', 'south', 'east'] as const).map((direction, index) => (
             <button key={direction} type="button" className="grid45Button" aria-label={`Move ${direction}`}
               onPointerDown={(event) => {
+                touchPointer.current = event.pointerId
                 event.currentTarget.setPointerCapture(event.pointerId)
                 if (stepModeEnabled) activeSession.step(direction, 2)
                 else activeSession.setIntent(direction)
               }}
               onClick={(event) => {
-                if (event.detail === 0) activeSession.step(direction, 2)
+                if (event.detail !== 0) return
+                if (stepModeEnabled) activeSession.step(direction, 2)
+                else {
+                  activeSession.setIntent(direction)
+                  activeSession.setIntent('stay')
+                }
               }}
-              onPointerCancel={() => activeSession.setIntent('stay')}
-              onPointerUp={() => activeSession.setIntent('stay')}
-              onLostPointerCapture={() => activeSession.setIntent('stay')}>
+              onPointerCancel={() => {
+                touchPointer.current = null
+                activeSession.clearIntent()
+              }}
+              onPointerUp={event => {
+                if (touchPointer.current !== event.pointerId) return
+                touchPointer.current = null
+                activeSession.setIntent('stay')
+              }}
+              onLostPointerCapture={event => {
+                if (touchPointer.current === event.pointerId) {
+                  touchPointer.current = null
+                  activeSession.clearIntent()
+                }
+              }}>
               {['↑', '←', '↓', '→'][index]}
             </button>
           ))}

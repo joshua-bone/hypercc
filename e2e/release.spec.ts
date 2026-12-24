@@ -89,3 +89,77 @@ test.describe('motion and touch at double pixel density', () => {
     await expect(page.locator('[title="Flippers"]')).toHaveClass(/Inactive/)
   })
 })
+
+for (const editor of [false, true]) {
+  test('native controls keep Space and Enter after losing in ' + (editor ? 'playtest' : 'Home'), async ({ page }) => {
+    await page.goto('./')
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    if (editor) {
+      await button('Editor').click()
+      await page.locator('input[type=file]').setInputFiles('levels/workshop.json')
+      await expect(page.getByText('Loaded workshop.json')).toBeVisible()
+      await button('Playtest').click()
+    } else {
+      await button('Workshop').click()
+    }
+    await page.keyboard.press('ArrowDown')
+    const title = page.locator('.grid45EndTitle')
+    await expect(title).toBeVisible()
+    await button('Sound settings').click()
+    await page.getByLabel('Mute all').press('Space')
+    await expect(page.getByLabel('Mute all')).toBeChecked()
+    await expect(title).toBeVisible()
+    await button('Open help').press('Enter')
+    await expect(page.locator('.grid45HelpTitle')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(title).toBeVisible()
+    await page.keyboard.press('Enter')
+    await expect(title).toBeHidden()
+  })
+}
+
+test('two short touch taps cross two cells even with no tick between press and release', async ({ browser }) => {
+  const page = await browser.newPage({ hasTouch: true, viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' })
+  try {
+    await page.clock.install()
+    await page.goto('./')
+    await page.getByRole('button', { name: 'Options' }).click()
+    await page.getByRole('button', { name: 'Workshop' }).click()
+    const west = page.getByRole('button', { name: 'Move west' })
+    await page.clock.pauseAt(await page.evaluate(() => new Date(Date.now() + 1000).toISOString()))
+    await west.tap()
+    await page.clock.runFor(210)
+    await west.tap()
+    await page.clock.runFor(600)
+    await expect(page.locator('[title="Flippers"]')).not.toHaveClass(/Inactive/)
+  } finally {
+    await page.close()
+  }
+})
+
+test('the robot keeps its scale when starting a step and crossing back', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.clock.install()
+  await page.addInitScript(() => {
+    const ellipse = CanvasRenderingContext2D.prototype.ellipse
+    CanvasRenderingContext2D.prototype.ellipse = function (...args) {
+      // The footprint is tied to the robot's size, regardless of the pose.
+      if (this.canvas.isConnected) this.canvas.dataset.footprint = String(args[2])
+      ellipse.apply(this, args)
+    }
+  })
+  await page.goto('./')
+  await page.getByLabel('Step Mode').check()
+  await page.getByRole('button', { name: 'Lesson 1' }).click()
+  await expect(page.locator('.grid45NavBrand img')).toBeVisible()
+  await page.clock.pauseAt(await page.evaluate(() => new Date(Date.now() + 1000).toISOString()))
+  const size = async () => Number(await page.locator('.grid45Canvas').getAttribute('data-footprint'))
+  const original = await size()
+  expect(original).toBeGreaterThan(0)
+  for (const key of ['ArrowRight', 'ArrowLeft']) {
+    await page.keyboard.press(key)
+    expect(await size()).toBeCloseTo(original, 1)
+    await page.clock.runFor(400)
+    expect(await size()).toBeCloseTo(original, 1)
+  }
+})
